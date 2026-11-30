@@ -14,10 +14,11 @@ Open [http://localhost:3000](http://localhost:3000). Use `npm run lint` and `npm
 ## Storefront features
 
 - Responsive editorial homepage for Men, Women and Kids
+- Audience-specific collections: women's 1/2/3-piece tailoring, men's unstitched suits and kids' occasionwear
 - Search, mobile navigation, saved items and shopping bag interactions
-- Product sizes, prices, discounts and suit collections powered by typed sample data
+- Product sizes, prices, discounts and a shared audience filter powered by typed sample data
 - Newsletter and account forms with clear preview-mode messaging
-- Lazy-loaded React Three Fiber hero detail with a static visual fallback
+- User-supplied ELVAREN campaign artwork for the hero and Men, Women and Kids category cards
 - Remote editorial photography optimized through `next/image`
 
 ## Project structure

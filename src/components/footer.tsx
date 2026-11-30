@@ -1,6 +1,8 @@
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import Image from "next/image";
 import { storeConfig } from "@/data/store-config";
+
+const contactEmail = "syedsanaullahshah546@gmail.com";
 
 const footerGroups = [
   {
@@ -16,18 +18,18 @@ const footerGroups = [
     title: "The house",
     links: [
       { label: "Our story", href: "#about" },
-      { label: "The collections", href: "#collections" },
+      { label: "The collections", href: "#categories" },
       { label: "The ELVAREN standard", href: "#craft" },
-      { label: "Get in touch", href: "mailto:concierge@example.com" },
+      { label: "Get in touch", href: `mailto:${contactEmail}` },
     ],
   },
   {
     title: "Here to help",
     links: [
       { label: "Shipping & returns", href: "#shipping" },
-      { label: "Care & fit", href: "mailto:concierge@example.com?subject=Care%20and%20fit" },
-      { label: "Frequently asked questions", href: "mailto:concierge@example.com?subject=Customer%20care" },
-      { label: "Contact our concierge", href: "mailto:concierge@example.com" },
+      { label: "Care & fit", href: `mailto:${contactEmail}?subject=Care%20and%20fit` },
+      { label: "Frequently asked questions", href: `mailto:${contactEmail}?subject=Customer%20care` },
+      { label: "Contact our concierge", href: `mailto:${contactEmail}` },
     ],
   },
 ];
@@ -58,6 +60,35 @@ export function Footer() {
             ))}
           </div>
         ))}
+        <div className="footer-contact">
+          <h2>Contact</h2>
+          <a
+            className="footer-contact__item"
+            href="https://wa.me/923245388323"
+            rel="noreferrer"
+            target="_blank"
+          >
+            <MessageCircle aria-hidden="true" size={14} />
+            <span>WhatsApp 03245388323</span>
+          </a>
+          <a className="footer-contact__item" href="tel:+923105274988">
+            <Phone aria-hidden="true" size={14} />
+            <span>Call 03105274988</span>
+          </a>
+          <a className="footer-contact__item" href={`mailto:${contactEmail}`}>
+            <Mail aria-hidden="true" size={14} />
+            <span>{contactEmail}</span>
+          </a>
+          <a
+            className="footer-contact__item"
+            href="https://www.google.com/maps/search/?api=1&query=Chowk+Syeda%2C+Khalabat+Township%2C+Sector+%232%2C+Haripur"
+            rel="noreferrer"
+            target="_blank"
+          >
+            <MapPin aria-hidden="true" size={14} />
+            <span>Chowk Syeda, Khalabat Township, Sector #2, Haripur</span>
+          </a>
+        </div>
         <div className="footer-social">
           <h2>Follow the house</h2>
           <a href="https://www.instagram.com/" rel="noreferrer" target="_blank">

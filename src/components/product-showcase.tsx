@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUp } from "lucide-react";
+import { CollectionLink } from "@/components/collection-link";
 import { ProductCard } from "@/components/product-card";
 import { SectionHeading } from "@/components/section-heading";
 import { useStorefront } from "@/components/storefront-provider";
@@ -44,9 +45,9 @@ export function ProductShowcase() {
           titleId="arrivals-title"
           title="The latest, with intention."
         />
-        <a className="text-link arrivals-heading__link" href="#categories">
+        <CollectionLink className="text-link arrivals-heading__link" href="#categories">
           Shop the edit <ArrowRight size={15} strokeWidth={1.4} />
-        </a>
+        </CollectionLink>
       </div>
       <div aria-label="Filter products by audience" className="product-filter-tabs" role="group">
         {filters.map((filter) => (
@@ -86,9 +87,9 @@ export function ProductShowcase() {
         <span>
           THE ELVAREN EDIT · SHOWING {visibleProducts.length} OF {filteredProducts.length}
         </span>
-        <a className="text-link" href="#collections">
-          Explore the suiting room <ArrowRight size={15} strokeWidth={1.4} />
-        </a>
+        <CollectionLink className="text-link" href="#categories">
+          Browse all collections <ArrowRight size={15} strokeWidth={1.4} />
+        </CollectionLink>
       </div>
     </section>
   );

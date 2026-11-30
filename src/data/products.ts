@@ -1,12 +1,17 @@
 export type Audience = "Men" | "Women" | "Kids";
 export type AudienceFilter = Audience | "All";
-export type SuitCategory = "1-Piece" | "2-Piece" | "3-Piece" | "4-Piece";
+export type ProductCategory =
+  | "1-Piece"
+  | "2-Piece"
+  | "3-Piece"
+  | "Unstitched suits"
+  | "Occasionwear";
 
 export type Product = {
   id: string;
   name: string;
   audience: Audience;
-  category: SuitCategory;
+  category: ProductCategory;
   price: number;
   compareAtPrice?: number;
   image: string;
@@ -19,7 +24,7 @@ export const products: Product[] = [
     id: "men-01",
     name: "The Armitage Wool Suit",
     audience: "Men",
-    category: "2-Piece",
+    category: "Unstitched suits",
     price: 895,
     image:
       "https://images.unsplash.com/photo-1617137968427-85924c800a22?auto=format&fit=crop&w=1000&q=85",
@@ -40,9 +45,9 @@ export const products: Product[] = [
   },
   {
     id: "men-02",
-    name: "The Savile Row Three-Piece",
+    name: "The Savile Row Wool Cloth",
     audience: "Men",
-    category: "3-Piece",
+    category: "Unstitched suits",
     price: 1240,
     image:
       "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=1000&q=85",
@@ -63,7 +68,7 @@ export const products: Product[] = [
     id: "kids-01",
     name: "The Little Heirloom Set",
     audience: "Kids",
-    category: "3-Piece",
+    category: "Occasionwear",
     price: 345,
     image:
       "https://images.unsplash.com/photo-1503919005314-30d93d07d823?auto=format&fit=crop&w=1000&q=85",
@@ -73,7 +78,7 @@ export const products: Product[] = [
     id: "men-03",
     name: "The Montclair Formal Suit",
     audience: "Men",
-    category: "4-Piece",
+    category: "Unstitched suits",
     price: 1580,
     image:
       "https://images.unsplash.com/photo-1598808503746-f34c53b9323e?auto=format&fit=crop&w=1000&q=85",
@@ -94,7 +99,7 @@ export const products: Product[] = [
     id: "kids-02",
     name: "The Young Gentleman Suit",
     audience: "Kids",
-    category: "2-Piece",
+    category: "Occasionwear",
     price: 420,
     image:
       "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=1000&q=85",
@@ -105,7 +110,7 @@ export const products: Product[] = [
     id: "men-04",
     name: "The Regent Evening Suit",
     audience: "Men",
-    category: "2-Piece",
+    category: "Unstitched suits",
     price: 1080,
     image:
       "https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=1000&q=85",
@@ -115,7 +120,7 @@ export const products: Product[] = [
     id: "men-05",
     name: "The Windsor Linen Suit",
     audience: "Men",
-    category: "1-Piece",
+    category: "Unstitched suits",
     price: 760,
     image:
       "https://images.unsplash.com/photo-1598808503746-f34c53b9323e?auto=format&fit=crop&w=1000&q=85",
@@ -145,9 +150,9 @@ export const products: Product[] = [
   },
   {
     id: "kids-03",
-    name: "The Heirloom Three-Piece Set",
+    name: "The Heirloom Occasion Set",
     audience: "Kids",
-    category: "3-Piece",
+    category: "Occasionwear",
     price: 365,
     image:
       "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=1000&q=85",
@@ -157,7 +162,7 @@ export const products: Product[] = [
     id: "kids-04",
     name: "The Bluebell Occasion Set",
     audience: "Kids",
-    category: "2-Piece",
+    category: "Occasionwear",
     price: 395,
     image:
       "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&w=1000&q=85",
@@ -168,7 +173,7 @@ export const products: Product[] = [
     id: "kids-05",
     name: "The Sunday Best Suit",
     audience: "Kids",
-    category: "4-Piece",
+    category: "Occasionwear",
     price: 485,
     image:
       "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?auto=format&fit=crop&w=1000&q=85",

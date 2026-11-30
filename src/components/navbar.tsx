@@ -7,11 +7,11 @@ import { useStorefront } from "@/components/storefront-provider";
 import type { AudienceFilter } from "@/data/products";
 
 const links: { label: string; href: string; filter?: AudienceFilter }[] = [
-  { label: "Men", href: "#new-arrivals", filter: "Men" },
-  { label: "Women", href: "#new-arrivals", filter: "Women" },
-  { label: "Kids", href: "#new-arrivals", filter: "Kids" },
-  { label: "New arrivals", href: "#new-arrivals", filter: "All" },
-  { label: "Collections", href: "#collections" },
+  { label: "Home", href: "#home", filter: "All" },
+  { label: "Categories", href: "#categories", filter: "All" },
+  { label: "Collections", href: "#categories", filter: "All" },
+  { label: "Our story", href: "#about" },
+  { label: "Contact", href: "#footer" },
 ];
 
 export function Navbar() {
