@@ -1,6 +1,6 @@
 # ELVAREN
 
-ELVAREN is a luxury fashion storefront foundation built with Next.js App Router, TypeScript and Tailwind CSS. The current release is a frontend-only editorial homepage with sample catalog data and local shopping interactions; there is no checkout, account service or newsletter backend yet.
+ELVAREN is a luxury fashion storefront built with Next.js App Router, TypeScript and Tailwind CSS. Its editorial storefront remains available in preview mode; a Supabase backend foundation now provides Pakistan-focused customer, catalog, cart, order, inventory and payment services.
 
 ## Run locally
 
@@ -9,24 +9,64 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Use `npm run lint` and `npm run build` to validate changes.
+For PowerShell, create local environment settings with:
 
-## Storefront features
+```powershell
+Copy-Item .env.example .env.local
+```
 
-- Responsive editorial homepage for Men, Women and Kids
-- Audience-specific collections: women's 1/2/3-piece tailoring, men's unstitched suits and kids' occasionwear
-- Search, mobile navigation, saved items and shopping bag interactions
-- Product sizes, prices, discounts and a shared audience filter powered by typed sample data
-- Newsletter and account forms with clear preview-mode messaging
-- User-supplied ELVAREN campaign artwork for the hero and Men, Women and Kids category cards
-- Remote editorial photography optimized through `next/image`
+Fill in the Supabase project URL and anon/publishable key in `.env.local`. The storefront continues to render its existing sample catalog when no Supabase project is configured; account and API operations require Supabase.
 
-## Project structure
+## Supabase setup
 
-- `src/app/` — App Router page, metadata and global design system
-- `src/components/` — reusable storefront sections and interaction components
-- `src/data/products.ts` — typed sample catalog
-- `src/data/store-config.ts` — configurable store values such as the free-shipping threshold
-- `src/lib/` — shared formatting utilities
+1. Create a Supabase project and copy its project URL and anon/publishable key into `.env.local`.
+2. In the Supabase SQL Editor, run [`supabase/migrations/20261201000000_storefront.sql`](./supabase/migrations/20261201000000_storefront.sql) once. It creates the schema, indexes, seed Men/Women/Kids categories, RLS policies, transactional RPCs and the three Storage buckets.
+3. In **Authentication → URL Configuration**, set the Site URL to `http://localhost:3000` for local work and add `http://localhost:3000/api/auth/callback` to the redirect allow list. Set `NEXT_PUBLIC_SITE_URL` and the production redirect allow list before deployment.
+4. Configure Supabase Auth email delivery and confirmation templates for production. Registration confirms email; password reset returns through `/auth/callback`.
+5. Register and confirm `syedsanaullahshah546@gmail.com`, then promote that account from the SQL Editor:
 
-The supplied ELVAREN artwork is used in the header and footer from `public/elvaren-logo.png`. Photography is sourced from Unsplash URLs and should be replaced or licensed for production use.
+   ```sql
+   insert into public.user_roles (user_id, role)
+   select id, 'admin'
+   from auth.users
+   where lower(email) = lower('syedsanaullahshah546@gmail.com')
+     and email_confirmed_at is not null
+   on conflict (user_id, role) do nothing;
+   ```
+
+   The dashboard is available at `/admin`. Its page and API routes verify the database role on the server; customer registration cannot assign itself admin. Never store an administrator password in source code.
+6. Configure shipping in `public.store_settings`. Defaults are Rs. 250 delivery and free delivery from Rs. 25,000. Monetary database/API values are integer paisa (for example Rs. 250 = `25000`); use `formatPaisa` from `src/lib/format-price.ts` for backend amounts and `formatPrice` for the existing rupee-denominated mock catalog.
+7. Add active products, variants and starting inventory through the admin endpoints or a trusted Supabase admin workflow. Public catalog APIs only return active products.
+
+Never put `SUPABASE_SERVICE_ROLE_KEY` in browser code or expose it through a `NEXT_PUBLIC_` variable. The service key is optional for the current COD/bank-transfer foundation and should only be configured server-side when a verified gateway webhook adapter is implemented.
+
+## Backend API
+
+All mutation inputs are schema-validated. Authenticated requests use Supabase session cookies and database RLS; admin endpoints verify the database `user_roles` record on the server.
+
+| Area | Routes |
+| --- | --- |
+| Authentication | `POST /api/auth/register`, `/login`, `/logout`, `/password-reset`, `PATCH /api/auth/password-update`, `GET /api/auth/callback` |
+| Profile and addresses | `GET/PATCH /api/account/profile`, `GET/POST /api/account/addresses`, `PATCH/DELETE /api/account/addresses/:id` |
+| Catalog | `GET /api/categories`, `GET /api/products` (audience, search, paisa price filters, sorting), `GET /api/products/:slug` |
+| Cart and wishlist | `GET/POST/PATCH/DELETE /api/cart`, `GET/POST/DELETE /api/wishlist` |
+| Checkout and orders | `POST /api/checkout` (authenticated, `Idempotency-Key` UUID required), `GET /api/orders`, `GET /api/orders/:id`, `GET/POST /api/orders/:id/bank-transfer-receipt` |
+| Admin | `GET/POST /api/admin/products`, `PATCH/DELETE /api/admin/products/:id`, `POST /api/admin/products/:id/variants`, `PATCH /api/admin/variants/:id`, `POST /api/admin/products/:id/images`, `PATCH /api/admin/inventory/:variantId`, `GET /api/admin/orders`, `PATCH /api/admin/orders/:id`, `PATCH /api/admin/payments/:id/status`, `GET/POST /api/admin/coupons`, `PATCH /api/admin/coupons/:id`, `GET /api/admin/customers`, `GET /api/admin/reports`, `GET/PATCH /api/admin/settings/shipping`, admin-only `POST /api/categories`, `PATCH/DELETE /api/admin/categories/:id` |
+| Payment webhooks | `POST /api/payments/webhooks/:provider` |
+
+Product image uploads use the public `product-images` or `product-galleries` buckets. Bank transfer receipts use the private `payment-receipts` bucket and owner/admin policies; authorized receipt reads return short-lived signed URLs, never public URLs.
+
+## Checkout and payments
+
+`create_order_from_cart` is a database transaction: it locks inventory, reads prices from product/variant records, validates stock and coupon usage, snapshots item details, reserves inventory, creates the payment record and clears the cart. Orders and payments use idempotency keys; client-supplied prices are never accepted.
+
+COD and manual bank transfer order creation are available. COD remains unpaid until an administrator records collection. Bank transfer becomes `awaiting_verification` only after a customer receipt is attached and is marked paid by an administrator. The JazzCash, Easypaisa and card adapters are explicit setup placeholders: checkout returns `503` until an official merchant integration is implemented and tested. Their webhook route does not change payment state until a provider adapter verifies its official signature and event; no live gateway integration or card data storage is included.
+
+The homepage and `/shop`, `/men`, `/women`, `/kids` and `/products/[slug]` routes use structured mock product data. The local bag and wishlist persist in browser storage; checkout is intentionally disabled, and these shopping routes are not connected to Supabase. Supabase catalog/cart/order APIs remain an independent backend foundation for a later integration; there are no seeded live products or live payment credentials.
+
+## Validation
+
+```bash
+npm run lint
+npm run build
+```

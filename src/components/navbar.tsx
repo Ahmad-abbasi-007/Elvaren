@@ -1,17 +1,19 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Heart, Menu, Search, ShoppingBag, UserRound } from "lucide-react";
 import { useStorefront } from "@/components/storefront-provider";
 import type { AudienceFilter } from "@/data/products";
 
 const links: { label: string; href: string; filter?: AudienceFilter }[] = [
-  { label: "Home", href: "#home", filter: "All" },
-  { label: "Categories", href: "#categories", filter: "All" },
-  { label: "Collections", href: "#categories", filter: "All" },
-  { label: "Our story", href: "#about" },
-  { label: "Contact", href: "#footer" },
+  { label: "Shop", href: "/shop", filter: "All" },
+  { label: "Men", href: "/men", filter: "Men" },
+  { label: "Women", href: "/women", filter: "Women" },
+  { label: "Kids", href: "/kids", filter: "Kids" },
+  { label: "Our story", href: "/#about" },
+  { label: "Contact", href: "/#footer" },
 ];
 
 export function Navbar() {
@@ -38,7 +40,7 @@ export function Navbar() {
         >
           <Menu size={21} strokeWidth={1.4} />
         </button>
-        <a aria-label="ELVAREN home" className="brand-lockup" href="#home">
+        <Link aria-label="ELVAREN home" className="brand-lockup" href="/">
           <Image
             alt=""
             className="brand-lockup__image"
@@ -48,10 +50,10 @@ export function Navbar() {
             src="/elvaren-logo.png"
             width={1270}
           />
-        </a>
+        </Link>
         <nav aria-label="Main navigation" className="desktop-nav">
           {links.map((link) => (
-            <a
+            <Link
               href={link.href}
               key={link.label}
               onClick={() => {
@@ -59,7 +61,7 @@ export function Navbar() {
               }}
             >
               {link.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="header-actions">

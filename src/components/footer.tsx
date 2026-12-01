@@ -1,6 +1,6 @@
 import { ArrowUpRight, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import Image from "next/image";
-import { storeConfig } from "@/data/store-config";
+import Link from "next/link";
 
 const contactEmail = "syedsanaullahshah546@gmail.com";
 
@@ -8,25 +8,25 @@ const footerGroups = [
   {
     title: "Discover",
     links: [
-      { label: "Men", href: "#men" },
-      { label: "Women", href: "#women" },
-      { label: "Kids", href: "#kids" },
-      { label: "New arrivals", href: "#new-arrivals" },
+      { label: "Men", href: "/men" },
+      { label: "Women", href: "/women" },
+      { label: "Kids", href: "/kids" },
+      { label: "New arrivals", href: "/shop" },
     ],
   },
   {
     title: "The house",
     links: [
-      { label: "Our story", href: "#about" },
-      { label: "The collections", href: "#categories" },
-      { label: "The ELVAREN standard", href: "#craft" },
+      { label: "Our story", href: "/#about" },
+      { label: "The collections", href: "/shop" },
+      { label: "The ELVAREN standard", href: "/#craft" },
       { label: "Get in touch", href: `mailto:${contactEmail}` },
     ],
   },
   {
     title: "Here to help",
     links: [
-      { label: "Shipping & returns", href: "#shipping" },
+      { label: "Shipping & returns", href: "/#shipping" },
       { label: "Care & fit", href: `mailto:${contactEmail}?subject=Care%20and%20fit` },
       { label: "Frequently asked questions", href: `mailto:${contactEmail}?subject=Customer%20care` },
       { label: "Contact our concierge", href: `mailto:${contactEmail}` },
@@ -39,7 +39,7 @@ export function Footer() {
     <footer className="site-footer" id="footer">
       <div className="site-footer__main">
         <div className="footer-brand">
-          <a aria-label="ELVAREN home" className="brand-lockup brand-lockup--footer" href="#home">
+          <Link aria-label="ELVAREN home" className="brand-lockup brand-lockup--footer" href="/">
             <Image
               alt=""
               className="brand-lockup__image"
@@ -48,7 +48,7 @@ export function Footer() {
               src="/elvaren-logo.png"
               width={1270}
             />
-          </a>
+          </Link>
           <p>TAILORED FOR EVERY OCCASION</p>
           <span className="footer-brand__note">Made with intention. Worn with presence.</span>
         </div>
@@ -56,7 +56,11 @@ export function Footer() {
           <div className="footer-links" key={group.title}>
             <h2>{group.title}</h2>
             {group.links.map((link) => (
-              <a href={link.href} key={link.label}>{link.label}</a>
+              link.href.startsWith("/") ? (
+                <Link href={link.href} key={link.label}>{link.label}</Link>
+              ) : (
+                <a href={link.href} key={link.label}>{link.label}</a>
+              )
             ))}
           </div>
         ))}
@@ -101,14 +105,13 @@ export function Footer() {
         </div>
       </div>
       <div className="site-footer__shipping" id="shipping">
-        <span>Complimentary shipping over ${storeConfig.freeShippingThreshold}</span>
-        <span>Complimentary returns within 30 days</span>
+        <span>Complimentary returns within 10 days</span>
         <span>Thoughtful service, wherever you are</span>
       </div>
       <div className="site-footer__bottom">
         <span>© {new Date().getFullYear()} ELVAREN. All rights reserved.</span>
         <span>Payment options are presented securely at checkout.</span>
-        <a href="#home">Back to top ↑</a>
+        <Link href="/#home">Back to top ↑</Link>
       </div>
     </footer>
   );

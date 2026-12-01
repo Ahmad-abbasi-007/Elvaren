@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { useStorefront } from "@/components/storefront-provider";
 
@@ -13,8 +14,8 @@ export function CollectionLink({ children, className, href }: CollectionLinkProp
   const { setAudienceFilter } = useStorefront();
 
   return (
-    <a className={className} href={href} onClick={() => setAudienceFilter("All")}>
+    <Link className={className} href={href} onClick={() => setAudienceFilter("All")}>
       {children}
-    </a>
+    </Link>
   );
 }

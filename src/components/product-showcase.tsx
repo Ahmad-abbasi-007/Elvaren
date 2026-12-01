@@ -45,7 +45,7 @@ export function ProductShowcase() {
           titleId="arrivals-title"
           title="The latest, with intention."
         />
-        <CollectionLink className="text-link arrivals-heading__link" href="#categories">
+        <CollectionLink className="text-link arrivals-heading__link" href="/shop">
           Shop the edit <ArrowRight size={15} strokeWidth={1.4} />
         </CollectionLink>
       </div>
@@ -87,7 +87,7 @@ export function ProductShowcase() {
         <span>
           THE ELVAREN EDIT · SHOWING {visibleProducts.length} OF {filteredProducts.length}
         </span>
-        <CollectionLink className="text-link" href="#categories">
+        <CollectionLink className="text-link" href="/shop">
           Browse all collections <ArrowRight size={15} strokeWidth={1.4} />
         </CollectionLink>
       </div>

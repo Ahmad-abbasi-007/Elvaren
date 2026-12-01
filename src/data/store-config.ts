@@ -1,4 +1,6 @@
 export const storeConfig = {
-  freeShippingThreshold: 250,
-  currency: "USD",
+  shippingFee: 250,
+  freeShippingThreshold: 25000,
+  currency: "PKR",
+  currencySymbol: "Rs.",
 } as const;

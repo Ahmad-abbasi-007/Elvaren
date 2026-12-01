@@ -4,7 +4,7 @@ import { CollectionLink } from "@/components/collection-link";
 export function Hero() {
   return (
     <section aria-label="ELVAREN family collection campaign" className="hero" id="home">
-      <CollectionLink className="hero__poster-link" href="#new-arrivals">
+      <CollectionLink className="hero__poster-link" href="/shop">
         <Image
           alt="ELVAREN family campaign: a father, mother and two children dressed in black and gold occasionwear, with a Shop Now message."
           className="hero__poster"

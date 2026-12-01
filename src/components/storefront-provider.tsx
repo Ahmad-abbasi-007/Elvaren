@@ -1,36 +1,168 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowRight, Heart, Search, ShoppingBag, X } from "lucide-react";
-import { products, type AudienceFilter, type Product } from "@/data/products";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import Link from "next/link";
+import { ArrowRight, Eye, EyeOff, Heart, Minus, Plus, Search, ShoppingBag, X } from "lucide-react";
+import {
+  getAvailableVariants,
+  getProductImage,
+  products,
+  type AudienceFilter,
+  type Product,
+  type ProductVariant,
+} from "@/data/products";
 import { formatPrice } from "@/lib/format-price";
+import { storeConfig } from "@/data/store-config";
 import { createContext, useContext } from "react";
 
 type PanelName = "bag" | "wishlist" | "search" | "account" | "mobile" | null;
-type BagEntry = { quantity: number; sizes: Record<string, number> };
+type AccountMode = "login" | "register" | "reset";
+type CartLine = { id: string; productId: string; variantId: string; quantity: number };
 type StorefrontContextValue = {
-  bag: Record<string, BagEntry>;
+  bag: CartLine[];
   bagCount: number;
   wishlist: string[];
   audienceFilter: AudienceFilter;
   setAudienceFilter: (filter: AudienceFilter) => void;
   panel: PanelName;
   setPanel: (panel: PanelName) => void;
-  addToBag: (product: Product, size: string) => void;
-  removeFromBag: (productId: string) => void;
+  addToBag: (product: Product, variant: ProductVariant, quantity?: number) => boolean;
+  updateBagQuantity: (lineId: string, quantity: number) => void;
+  removeFromBag: (lineId: string) => void;
   toggleWishlist: (productId: string) => void;
+  storageError: string;
 };
 
 const mobileLinks: { label: string; href: string; filter?: AudienceFilter }[] = [
-  { label: "Home", href: "#home", filter: "All" },
-  { label: "Categories", href: "#categories", filter: "All" },
-  { label: "Collections", href: "#categories", filter: "All" },
-  { label: "Our story", href: "#about" },
-  { label: "Contact", href: "#footer" },
+  { label: "Home", href: "/", filter: "All" },
+  { label: "Shop all", href: "/shop", filter: "All" },
+  { label: "Men", href: "/men", filter: "Men" },
+  { label: "Women", href: "/women", filter: "Women" },
+  { label: "Kids", href: "/kids", filter: "Kids" },
+  { label: "Our story", href: "/#about" },
+  { label: "Contact", href: "/#footer" },
 ];
 
+const storageKey = "elvaren-storefront-v1";
 const StorefrontContext = createContext<StorefrontContextValue | null>(null);
+
+type StoreSnapshot = {
+  bag: CartLine[];
+  wishlist: string[];
+  storageError: string;
+};
+
+const emptyStoreSnapshot: StoreSnapshot = {
+  bag: [],
+  wishlist: [],
+  storageError: "",
+};
+const storeListeners = new Set<() => void>();
+let browserStoreSnapshot: StoreSnapshot | null = null;
+
+function isCartLine(value: unknown): value is CartLine {
+  if (!value || typeof value !== "object") return false;
+  const line = value as Record<string, unknown>;
+  if (
+    typeof line.id !== "string" ||
+    typeof line.productId !== "string" ||
+    typeof line.variantId !== "string" ||
+    typeof line.quantity !== "number" ||
+    !Number.isInteger(line.quantity) ||
+    line.quantity < 1
+  ) {
+    return false;
+  }
+  const item = products.find((candidate) => candidate.id === line.productId);
+  const variant = item?.variants.find((candidate) => candidate.id === line.variantId);
+  return Boolean(
+    item &&
+      variant &&
+      variant.stock >= line.quantity &&
+      line.id === `${line.productId}:${line.variantId}`,
+  );
+}
+
+function parseStoreSnapshot(raw: string | null): StoreSnapshot {
+  if (!raw) return emptyStoreSnapshot;
+  const parsed: unknown = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Saved storefront data is invalid.");
+  }
+  const value = parsed as { bag?: unknown; wishlist?: unknown };
+  const bag = Array.isArray(value.bag) ? value.bag.filter(isCartLine) : [];
+  const wishlist = Array.isArray(value.wishlist)
+    ? value.wishlist.filter(
+        (id): id is string =>
+          typeof id === "string" && products.some((item) => item.id === id),
+      )
+    : [];
+  return { bag, wishlist: [...new Set(wishlist)], storageError: "" };
+}
+
+function getStoreSnapshot() {
+  if (typeof window === "undefined") return emptyStoreSnapshot;
+  if (!browserStoreSnapshot) {
+    try {
+      browserStoreSnapshot = parseStoreSnapshot(window.localStorage.getItem(storageKey));
+    } catch (error) {
+      console.error("Could not restore the saved ELVAREN bag and wishlist.", error);
+      browserStoreSnapshot = {
+        ...emptyStoreSnapshot,
+        storageError: "Saved shopping data could not be restored. Your current session is still available.",
+      };
+    }
+  }
+  return browserStoreSnapshot;
+}
+
+function subscribeToStore(listener: () => void) {
+  storeListeners.add(listener);
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key !== storageKey) return;
+    try {
+      browserStoreSnapshot = parseStoreSnapshot(event.newValue);
+    } catch (error) {
+      console.error("Could not sync ELVAREN shopping data from another tab.", error);
+      browserStoreSnapshot = {
+        ...emptyStoreSnapshot,
+        storageError: "Saved shopping data from another tab could not be read.",
+      };
+    }
+    storeListeners.forEach((notify) => notify());
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    storeListeners.delete(listener);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function updateStoreSnapshot(update: (current: StoreSnapshot) => StoreSnapshot) {
+  const next = update(getStoreSnapshot());
+  try {
+    window.localStorage.setItem(
+      storageKey,
+      JSON.stringify({ bag: next.bag, wishlist: next.wishlist }),
+    );
+    browserStoreSnapshot = { ...next, storageError: "" };
+  } catch (error) {
+    console.error("Could not save the ELVAREN bag and wishlist.", error);
+    browserStoreSnapshot = {
+      ...next,
+      storageError: "Your bag could not be saved on this device.",
+    };
+  }
+  storeListeners.forEach((notify) => notify());
+}
 
 export function useStorefront() {
   const context = useContext(StorefrontContext);
@@ -41,43 +173,86 @@ export function useStorefront() {
 }
 
 export function StorefrontProvider({ children }: { children: ReactNode }) {
-  const [bag, setBag] = useState<Record<string, BagEntry>>({});
-  const [wishlist, setWishlist] = useState<string[]>([]);
+  const storedState = useSyncExternalStore(
+    subscribeToStore,
+    getStoreSnapshot,
+    () => emptyStoreSnapshot,
+  );
+  const { bag, wishlist, storageError } = storedState;
   const [audienceFilter, setAudienceFilter] = useState<AudienceFilter>("All");
   const [panel, setPanel] = useState<PanelName>(null);
-  const bagCount = Object.values(bag).reduce((total, entry) => total + entry.quantity, 0);
+  const bagCount = bag.reduce((total, line) => total + line.quantity, 0);
 
-  const addToBag = (product: Product, size: string) => {
-    setBag((current) => {
-      const currentEntry = current[product.id] ?? { quantity: 0, sizes: {} };
+  const addToBag = (product: Product, variant: ProductVariant, quantity = 1) => {
+    const currentVariant = product.variants.find((item) => item.id === variant.id);
+    if (
+      !currentVariant ||
+      currentVariant.stock < 1 ||
+      !Number.isInteger(quantity) ||
+      quantity < 1
+    ) {
+      return false;
+    }
+    const lineId = `${product.id}:${currentVariant.id}`;
+    updateStoreSnapshot((currentState) => {
+      const current = currentState.bag;
+      const existing = current.find((line) => line.id === lineId);
+      const nextQuantity = Math.min(
+        currentVariant.stock,
+        (existing?.quantity ?? 0) + quantity,
+      );
+      if (existing) {
+        return {
+          ...currentState,
+          bag: current.map((line) =>
+            line.id === lineId ? { ...line, quantity: nextQuantity } : line,
+          ),
+        };
+      }
       return {
-        ...current,
-        [product.id]: {
-          quantity: currentEntry.quantity + 1,
-          sizes: {
-            ...currentEntry.sizes,
-            [size]: (currentEntry.sizes[size] ?? 0) + 1,
-          },
-        },
+        ...currentState,
+        bag: [...current, {
+          id: lineId,
+          productId: product.id,
+          variantId: currentVariant.id,
+          quantity: nextQuantity,
+        }],
       };
     });
     setPanel("bag");
+    return true;
   };
 
-  const removeFromBag = (productId: string) => {
-    setBag((current) => {
-      const next = { ...current };
-      delete next[productId];
-      return next;
-    });
+  const updateBagQuantity = (lineId: string, quantity: number) => {
+    updateStoreSnapshot((currentState) => ({
+      ...currentState,
+      bag: currentState.bag.map((line) => {
+        if (line.id !== lineId) return line;
+        const product = products.find((item) => item.id === line.productId);
+        const variant = product?.variants.find((item) => item.id === line.variantId);
+        if (!variant) return line;
+        return {
+          ...line,
+          quantity: Math.max(1, Math.min(variant.stock, Math.floor(quantity))),
+        };
+      }),
+    }));
+  };
+
+  const removeFromBag = (lineId: string) => {
+    updateStoreSnapshot((current) => ({
+      ...current,
+      bag: current.bag.filter((line) => line.id !== lineId),
+    }));
   };
 
   const toggleWishlist = (productId: string) => {
-    setWishlist((current) =>
-      current.includes(productId)
-        ? current.filter((id) => id !== productId)
-        : [...current, productId],
-    );
+    updateStoreSnapshot((current) => ({
+      ...current,
+      wishlist: current.wishlist.includes(productId)
+        ? current.wishlist.filter((id) => id !== productId)
+        : [...current.wishlist, productId],
+    }));
   };
 
   const contextValue = useMemo(
@@ -90,10 +265,12 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
       panel,
       setPanel,
       addToBag,
+      updateBagQuantity,
       removeFromBag,
       toggleWishlist,
+      storageError,
     }),
-    [bag, bagCount, wishlist, audienceFilter, panel],
+    [bag, bagCount, wishlist, audienceFilter, panel, storageError],
   );
 
   return (
@@ -111,12 +288,27 @@ function StorePanel() {
     setAudienceFilter,
     panel,
     setPanel,
+    addToBag,
+    updateBagQuantity,
     removeFromBag,
     toggleWishlist,
+    storageError,
   } = useStorefront();
   const [query, setQuery] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [accountMode, setAccountMode] = useState<AccountMode>("login");
+  const [accountUser, setAccountUser] = useState<{
+    email: string;
+    fullName?: string;
+    isAdmin: boolean;
+  } | null>(null);
+  const [accountSubmitting, setAccountSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState<"success" | "error">("success");
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (!panel) return;
@@ -131,6 +323,37 @@ function StorePanel() {
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [panel, setPanel]);
+
+  useEffect(() => {
+    if (panel !== "account") return;
+    let active = true;
+    fetch("/api/account/profile")
+      .then(async (response) => {
+        if (response.status === 401) return;
+        const result = await response.json();
+        if (!active) return;
+        if (!response.ok) {
+          setMessageType("error");
+          setMessage(result.error ?? "Account services are unavailable.");
+          return;
+        }
+        setAccountUser({
+          email: result.profile.email,
+          fullName: result.profile.full_name,
+          isAdmin: result.isAdmin === true,
+        });
+      })
+      .catch(() => {
+        if (active) {
+          setMessageType("error");
+          setMessage("Unable to reach account services. Please try again.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [panel]);
+
   const matchingProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return normalizedQuery
@@ -142,25 +365,102 @@ function StorePanel() {
       : products.slice(0, 4);
   }, [query]);
 
-  const visibleBag = Object.entries(bag)
-    .map(([id, entry]) => ({
-      product: products.find((item) => item.id === id),
-      ...entry,
-    }))
-    .filter((item): item is { product: Product; quantity: number; sizes: Record<string, number> } => !!item.product);
+  const visibleBag = bag.flatMap((line) => {
+    const product = products.find((item) => item.id === line.productId);
+    const variant = product?.variants.find((item) => item.id === line.variantId);
+    return product && variant ? [{ ...line, product, variant }] : [];
+  });
   const wishedProducts = products.filter((product) => wishlist.includes(product.id));
+  const subtotal = visibleBag.reduce(
+    (total, line) => total + line.product.price * line.quantity,
+    0,
+  );
+  const shippingEstimate =
+    subtotal >= storeConfig.freeShippingThreshold ? 0 : storeConfig.shippingFee;
+  const shippingProgress = Math.min(
+    100,
+    (subtotal / storeConfig.freeShippingThreshold) * 100,
+  );
 
   if (!panel) return null;
 
   const closePanel = () => {
     setPanel(null);
     setMessage("");
+    setMessageType("success");
   };
 
-  const submitAccountNotice = (event: FormEvent<HTMLFormElement>) => {
+  const changeAccountMode = (mode: AccountMode) => {
+    setAccountMode(mode);
+    setMessage("");
+    setMessageType("success");
+    setShowPassword(false);
+  };
+
+  const submitAccountForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!email.trim()) return;
-    setMessage("Account services are not connected in this preview. Your email has not been sent.");
+    setAccountSubmitting(true);
+    setMessage("");
+    setMessageType("success");
+    const endpoint = accountMode === "register"
+      ? "/api/auth/register"
+      : accountMode === "reset"
+        ? "/api/auth/password-reset"
+        : "/api/auth/login";
+    const body = accountMode === "register"
+      ? { email, password, fullName, phone }
+      : accountMode === "reset"
+        ? { email }
+        : { email, password };
+
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setMessageType("error");
+        setMessage(result.error ?? "We could not complete that request.");
+        return;
+      }
+
+      setMessage(result.message ?? "Request completed.");
+      if (accountMode === "login") {
+        setAccountUser({
+          email: result.user.email,
+          isAdmin: result.isAdmin === true,
+        });
+        setPassword("");
+      }
+      if (accountMode === "register") {
+        setAccountMode("login");
+        setPassword("");
+      }
+    } catch {
+      setMessageType("error");
+      setMessage("Unable to reach account services. Please try again.");
+    } finally {
+      setAccountSubmitting(false);
+    }
+  };
+
+  const logoutFromAccount = async () => {
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) {
+        setMessageType("error");
+        setMessage("We could not sign you out. Please try again.");
+        return;
+      }
+      setAccountUser(null);
+      setMessageType("success");
+      setMessage("You have been signed out.");
+    } catch {
+      setMessageType("error");
+      setMessage("Unable to reach account services. Please try again.");
+    }
   };
 
   return (
@@ -199,7 +499,11 @@ function StorePanel() {
                     ? "Find something"
                     : panel === "mobile"
                       ? "Explore"
-                      : "Your account"}
+                      : panel === "account" && accountMode === "register"
+                        ? "Create your account"
+                        : panel === "account" && accountMode === "reset"
+                          ? "Reset your password"
+                          : "Your account"}
             </h2>
           </div>
           <button className="icon-button" aria-label="Close panel" onClick={closePanel} type="button">
@@ -210,7 +514,7 @@ function StorePanel() {
         {panel === "mobile" && (
           <nav className="mobile-panel-nav" aria-label="Mobile navigation">
             {mobileLinks.map((link) => (
-              <a
+              <Link
                 className="mobile-panel-nav__link"
                 href={link.href}
                 key={link.label}
@@ -221,7 +525,7 @@ function StorePanel() {
               >
                 {link.label}
                 <ArrowRight size={17} strokeWidth={1.5} />
-              </a>
+              </Link>
             ))}
           </nav>
         )}
@@ -241,15 +545,15 @@ function StorePanel() {
             <div className="search-results">
               {matchingProducts.length ? (
                 matchingProducts.map((product) => (
-                  <a
+                  <Link
                     className="search-result"
-                    href="#new-arrivals"
+                    href={`/products/${product.slug}`}
                     key={product.id}
                     onClick={closePanel}
                   >
                     <span>{product.name}</span>
                     <span>{formatPrice(product.price)}</span>
-                  </a>
+                  </Link>
                 ))
               ) : (
                 <p className="empty-note">No pieces found. Try “suit” or “blazer”.</p>
@@ -263,23 +567,43 @@ function StorePanel() {
             {visibleBag.length ? (
               <>
                 <div className="panel-product-list">
-                  {visibleBag.map(({ product, quantity, sizes }) => (
-                    <div className="panel-product" key={product.id}>
+                  {visibleBag.map(({ id, product, variant, quantity }) => (
+                    <div className="panel-product" key={id}>
                       <div className="panel-product__image">
-                        <Image src={product.image} alt="" fill sizes="88px" />
+                        <Image
+                          src={getProductImage(product).src}
+                          alt={getProductImage(product).alt}
+                          fill
+                          sizes="88px"
+                        />
                       </div>
                       <div className="panel-product__details">
-                        <strong>{product.name}</strong>
-                        <span>
-                          {Object.entries(sizes)
-                            .map(([size, count]) => `${size} × ${count}`)
-                            .join(" · ")}
-                        </span>
+                        <strong><Link href={`/products/${product.slug}`}>{product.name}</Link></strong>
+                        <span>Size {variant.size} · {variant.colour}</span>
                         <span>{formatPrice(product.price * quantity)}</span>
+                        <div className="cart-quantity">
+                          <button
+                            aria-label={`Decrease ${product.name} quantity`}
+                            disabled={quantity <= 1}
+                            onClick={() => updateBagQuantity(id, quantity - 1)}
+                            type="button"
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <span aria-live="polite">{quantity}</span>
+                          <button
+                            aria-label={`Increase ${product.name} quantity`}
+                            disabled={quantity >= variant.stock}
+                            onClick={() => updateBagQuantity(id, quantity + 1)}
+                            type="button"
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </div>
                       </div>
                       <button
                         className="text-button"
-                        onClick={() => removeFromBag(product.id)}
+                        onClick={() => removeFromBag(id)}
                         type="button"
                       >
                         Remove
@@ -289,26 +613,51 @@ function StorePanel() {
                 </div>
                 <div className="bag-total">
                   <span>Subtotal</span>
-                  <strong>
-                    {formatPrice(
-                      visibleBag.reduce((total, item) => total + item.product.price * item.quantity, 0),
-                    )}
-                  </strong>
+                  <strong>{formatPrice(subtotal)}</strong>
                 </div>
+                <div className="shipping-progress">
+                  <p>
+                    {shippingEstimate === 0
+                      ? "Your order qualifies for complimentary shipping."
+                      : `${formatPrice(storeConfig.freeShippingThreshold - subtotal)} away from complimentary shipping.`}
+                  </p>
+                  <div
+                    aria-label={`${Math.round(shippingProgress)}% of the way to complimentary shipping`}
+                    className="shipping-progress__track"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Math.round(shippingProgress)}
+                  >
+                    <span style={{ width: `${shippingProgress}%` }} />
+                  </div>
+                </div>
+                <div className="bag-total bag-total--shipping">
+                  <span>Shipping estimate</span>
+                  <strong>{shippingEstimate ? formatPrice(shippingEstimate) : "Complimentary"}</strong>
+                </div>
+                <div className="bag-total bag-total--grand">
+                  <span>Estimated total</span>
+                  <strong>{formatPrice(subtotal + shippingEstimate)}</strong>
+                </div>
+                <button className="button button--dark button--full" disabled type="button">
+                  Checkout unavailable
+                </button>
                 <p className="panel-caption">
-                  Shipping and taxes are calculated at checkout. Checkout is not connected in this preview.
+                  This is a local preview. No order or payment will be submitted.
                 </p>
               </>
             ) : (
               <div className="empty-state">
                 <ShoppingBag size={26} strokeWidth={1.3} />
-                <h3>Your bag is taking a moment.</h3>
+                <h3>Your bag is empty.</h3>
                 <p>Discover considered pieces for every occasion.</p>
-                <a className="text-link" href="#new-arrivals" onClick={closePanel}>
-                  Explore new arrivals <ArrowRight size={15} />
-                </a>
+                <Link className="text-link" href="/shop" onClick={closePanel}>
+                  Explore the collection <ArrowRight size={15} />
+                </Link>
               </div>
             )}
+            {storageError && <p className="form-message" role="status">{storageError}</p>}
           </div>
         )}
 
@@ -319,12 +668,31 @@ function StorePanel() {
                 {wishedProducts.map((product) => (
                   <div className="panel-product" key={product.id}>
                     <div className="panel-product__image">
-                      <Image src={product.image} alt="" fill sizes="88px" />
+                      <Image
+                        src={getProductImage(product).src}
+                        alt={getProductImage(product).alt}
+                        fill
+                        sizes="88px"
+                      />
                     </div>
                     <div className="panel-product__details">
-                      <strong>{product.name}</strong>
+                      <strong><Link href={`/products/${product.slug}`}>{product.name}</Link></strong>
                       <span>{product.audience} · {product.category}</span>
                       <span>{formatPrice(product.price)}</span>
+                      <button
+                        className="text-button"
+                        disabled={!getAvailableVariants(product).length}
+                        onClick={() => {
+                          const variant = getAvailableVariants(product)[0];
+                          if (variant) {
+                            addToBag(product, variant);
+                            toggleWishlist(product.id);
+                          }
+                        }}
+                        type="button"
+                      >
+                        Add to bag
+                      </button>
                     </div>
                     <button
                       className="text-button"
@@ -339,40 +707,164 @@ function StorePanel() {
             ) : (
               <div className="empty-state">
                 <Heart size={26} strokeWidth={1.3} />
-                <h3>A place for pieces you love.</h3>
+                <h3>Your wishlist is empty.</h3>
                 <p>Save your favourites and return to them whenever you wish.</p>
-                <a className="text-link" href="#new-arrivals" onClick={closePanel}>
+                <Link className="text-link" href="/shop" onClick={closePanel}>
                   Discover the collection <ArrowRight size={15} />
-                </a>
+                </Link>
               </div>
             )}
+            {storageError && <p className="form-message" role="status">{storageError}</p>}
           </div>
         )}
 
         {panel === "account" && (
           <div className="store-panel__content account-panel">
-            <p>
-              A personal space for your orders, saved pieces and made-to-measure appointments.
-            </p>
-            <form onSubmit={submitAccountNotice}>
-              <label className="form-label" htmlFor="account-email">
-                Email address
-              </label>
-              <input
-                className="newsletter-input"
-                id="account-email"
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@example.com"
-                required
-                type="email"
-                value={email}
-              />
-              <button className="button button--dark button--full" type="submit">
-                Continue <ArrowRight size={15} />
-              </button>
-            </form>
+            {accountUser ? (
+              <>
+                <p className="account-panel__welcome">
+                  Welcome{accountUser.fullName ? `, ${accountUser.fullName}` : ""}. You’re signed in as {accountUser.email}.
+                </p>
+                {accountUser.isAdmin && (
+                  <Link className="button button--dark button--full" href="/admin" onClick={closePanel}>
+                    Open admin dashboard <ArrowRight size={15} />
+                  </Link>
+                )}
+                <button
+                  className="button button--dark button--full"
+                  onClick={logoutFromAccount}
+                  type="button"
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <p>
+                  {accountMode === "register"
+                    ? "Join ELVAREN to keep your orders and delivery details together."
+                    : accountMode === "reset"
+                      ? "Enter your email and we’ll send a secure password reset link if an account exists."
+                      : "Sign in to see your orders, saved pieces and delivery details."}
+                </p>
+                {accountMode !== "reset" ? (
+                  <div aria-label="Account options" className="account-panel__tabs" role="group">
+                    <button
+                      aria-pressed={accountMode === "login"}
+                      className={accountMode === "login" ? "is-active" : ""}
+                      onClick={() => changeAccountMode("login")}
+                      type="button"
+                    >
+                      Sign in
+                    </button>
+                    <button
+                      aria-pressed={accountMode === "register"}
+                      className={accountMode === "register" ? "is-active" : ""}
+                      onClick={() => changeAccountMode("register")}
+                      type="button"
+                    >
+                      Create account
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    className="text-button account-panel__back"
+                    onClick={() => changeAccountMode("login")}
+                    type="button"
+                  >
+                    <ArrowRight aria-hidden="true" size={13} />
+                    Back to sign in
+                  </button>
+                )}
+                <form onSubmit={submitAccountForm}>
+                  {accountMode === "register" && (
+                    <>
+                      <label className="form-label" htmlFor="account-name">Full name</label>
+                      <input
+                        autoComplete="name"
+                        className="newsletter-input"
+                        id="account-name"
+                        onChange={(event) => setFullName(event.target.value)}
+                        required
+                        value={fullName}
+                      />
+                      <label className="form-label" htmlFor="account-phone">Pakistani mobile number</label>
+                      <input
+                        autoComplete="tel"
+                        className="newsletter-input"
+                        id="account-phone"
+                        onChange={(event) => setPhone(event.target.value)}
+                        placeholder="03XXXXXXXXX or +923XXXXXXXXX"
+                        required
+                        type="tel"
+                        value={phone}
+                      />
+                    </>
+                  )}
+                  <label className="form-label" htmlFor="account-email">Email address</label>
+                  <input
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    className="newsletter-input"
+                    id="account-email"
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@example.com"
+                    required
+                    type="email"
+                    value={email}
+                  />
+                  {accountMode !== "reset" && (
+                    <div className="account-password-field">
+                      <label className="form-label" htmlFor="account-password">Password</label>
+                      <div className="account-password-field__control">
+                        <input
+                          autoComplete={accountMode === "register" ? "new-password" : "current-password"}
+                          className="newsletter-input"
+                          id="account-password"
+                          minLength={accountMode === "register" ? 10 : 1}
+                          onChange={(event) => setPassword(event.target.value)}
+                          required
+                          type={showPassword ? "text" : "password"}
+                          value={password}
+                        />
+                        <button
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          className="account-password-field__toggle"
+                          onClick={() => setShowPassword((visible) => !visible)}
+                          type="button"
+                        >
+                          {showPassword ? <EyeOff aria-hidden="true" size={16} /> : <Eye aria-hidden="true" size={16} />}
+                        </button>
+                      </div>
+                      {accountMode === "register" && (
+                        <span className="account-password-field__hint">Use at least 10 characters.</span>
+                      )}
+                    </div>
+                  )}
+                  <button className="button button--dark button--full" disabled={accountSubmitting} type="submit">
+                    {accountSubmitting
+                      ? "Please wait…"
+                      : accountMode === "register"
+                        ? "Create account"
+                        : accountMode === "reset"
+                          ? "Send reset link"
+                          : "Sign in"}
+                    {!accountSubmitting && <ArrowRight size={15} />}
+                  </button>
+                </form>
+                {accountMode === "login" && (
+                  <button
+                    className="text-button account-panel__forgot"
+                    onClick={() => changeAccountMode("reset")}
+                    type="button"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </>
+            )}
             {message && (
-              <p className="form-message" role="status">
+              <p className={`form-message${messageType === "error" ? " form-message--error" : ""}`} role={messageType === "error" ? "alert" : "status"}>
                 {message}
               </p>
             )}

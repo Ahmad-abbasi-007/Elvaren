@@ -9,7 +9,6 @@ import { Navbar } from "@/components/navbar";
 import { Newsletter } from "@/components/newsletter";
 import { ProductShowcase } from "@/components/product-showcase";
 import { SectionHeading } from "@/components/section-heading";
-import { StorefrontProvider } from "@/components/storefront-provider";
 
 const categories = [
   {
@@ -17,21 +16,21 @@ const categories = [
     audience: "Men" as const,
     title: "Men",
     image: "/men-collection.png",
-    href: "#new-arrivals",
+    href: "/men",
   },
   {
     id: "women",
     audience: "Women" as const,
     title: "Women",
     image: "/women-collection.png",
-    href: "#new-arrivals",
+    href: "/women",
   },
   {
     id: "kids",
     audience: "Kids" as const,
     title: "Kids",
     image: "/kids-collection.png",
-    href: "#new-arrivals",
+    href: "/kids",
   },
 ];
 
@@ -60,7 +59,7 @@ const promises = [
 
 export default function Home() {
   return (
-    <StorefrontProvider>
+    <>
       <AnnouncementBar />
       <Navbar />
       <main>
@@ -142,6 +141,6 @@ export default function Home() {
         <Newsletter />
       </main>
       <Footer />
-    </StorefrontProvider>
+    </>
   );
 }

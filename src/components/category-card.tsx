@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useStorefront } from "@/components/storefront-provider";
 import type { Audience } from "@/data/products";
 
@@ -22,7 +23,7 @@ export function CategoryCard({
   const { setAudienceFilter } = useStorefront();
 
   return (
-    <a
+    <Link
       className="category-card"
       href={href}
       id={id}
@@ -35,6 +36,6 @@ export function CategoryCard({
         sizes={id === "kids" ? "100vw" : "50vw"}
         src={image}
       />
-    </a>
+    </Link>
   );
 }
