@@ -42,45 +42,54 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="section-pad" style={{ maxWidth: 520, margin: "5rem auto" }}>
-      <span className="eyebrow">YOUR ELVAREN ACCOUNT</span>
-      <h1>Choose a new password</h1>
-      <form className="account-panel" onSubmit={handleSubmit}>
-        <label className="form-label" htmlFor="new-password">New password</label>
-        <input
-          autoComplete="new-password"
-          className="newsletter-input"
-          id="new-password"
-          minLength={10}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-          type="password"
-          value={password}
-        />
-        <label className="form-label" htmlFor="confirm-new-password">Confirm new password</label>
-        <input
-          autoComplete="new-password"
-          className="newsletter-input"
-          id="confirm-new-password"
-          minLength={10}
-          onChange={(event) => setConfirmPassword(event.target.value)}
-          required
-          type="password"
-          value={confirmPassword}
-        />
-        <button className="button button--dark button--full" disabled={isSubmitting} type="submit">
-          {isSubmitting ? "Updating…" : "Update password"}
-        </button>
-        {message && (
-          <p
-            aria-live="polite"
-            className={`form-message${messageType === "error" ? " form-message--error" : ""}`}
-            role={messageType === "error" ? "alert" : "status"}
-          >
-            {message}
-          </p>
-        )}
-      </form>
+    <main className="reset-password-page">
+      <section aria-labelledby="reset-password-title" className="reset-password-card">
+        <span className="eyebrow">YOUR ELVAREN ACCOUNT</span>
+        <h1 id="reset-password-title">Choose a new password</h1>
+        <p className="reset-password-card__intro">
+          Create a secure password to protect your account.
+        </p>
+        <form className="reset-password-form" onSubmit={handleSubmit}>
+          <div className="reset-password-field">
+            <label className="form-label" htmlFor="new-password">New password</label>
+            <input
+              autoComplete="new-password"
+              className="newsletter-input"
+              id="new-password"
+              minLength={10}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+          </div>
+          <div className="reset-password-field">
+            <label className="form-label" htmlFor="confirm-new-password">Confirm new password</label>
+            <input
+              autoComplete="new-password"
+              className="newsletter-input"
+              id="confirm-new-password"
+              minLength={10}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              required
+              type="password"
+              value={confirmPassword}
+            />
+          </div>
+          <button className="button button--dark button--full" disabled={isSubmitting} type="submit">
+            {isSubmitting ? "Updating…" : "Update password"}
+          </button>
+          {message && (
+            <p
+              aria-live="polite"
+              className={`form-message${messageType === "error" ? " form-message--error" : ""}`}
+              role={messageType === "error" ? "alert" : "status"}
+            >
+              {message}
+            </p>
+          )}
+        </form>
+      </section>
     </main>
   );
 }

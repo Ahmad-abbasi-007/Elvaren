@@ -2770,6 +2770,65 @@ img {
   color: #9a4f47;
 }
 
+.reset-password-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 56px 24px;
+}
+
+.reset-password-card {
+  width: min(100%, 500px);
+  padding: clamp(28px, 6vw, 48px);
+  border: 1px solid var(--line);
+  background: #fbfaf6;
+}
+
+.reset-password-card h1 {
+  margin: 14px 0 10px;
+  font-family: var(--serif);
+  font-size: clamp(30px, 4vw, 36px);
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.reset-password-card__intro {
+  margin: 0 0 28px;
+  color: #777168;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.reset-password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.reset-password-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reset-password-field .form-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.reset-password-field .newsletter-input {
+  width: 100%;
+  min-height: 50px;
+  font-size: 13px;
+}
+
+.reset-password-form .button--full {
+  min-height: 52px;
+  margin-top: 2px;
+  letter-spacing: 0.08em;
+}
+
 .admin-shell {
   min-height: 100vh;
   padding: 42px max(5vw, 22px) 80px;
