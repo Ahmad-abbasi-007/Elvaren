@@ -1,4 +1,4 @@
-import type { Product, ProductCategory } from "@/data/products";
+import type { Product } from "@/data/products";
 
 type ApiProduct = {
   id: string;
@@ -14,25 +14,15 @@ type ApiProduct = {
     size: string;
     colour: string;
     in_stock: boolean;
+    available_quantity?: number | null;
   }>;
   product_images?: Array<{ url?: string; alt_text: string }>;
 };
 
-const categoryNames = new Set<ProductCategory>([
-  "Shalwar Kameez",
-  "1-Piece",
-  "2-Piece",
-  "3-Piece",
-  "4-Piece",
-  "Occasionwear",
-]);
-
 export function mapApiProduct(product: ApiProduct): Product {
   const audience = product.categories?.audience;
   const categoryName = product.categories?.name;
-  const category = categoryNames.has(categoryName as ProductCategory)
-    ? categoryName as ProductCategory
-    : "Occasionwear";
+  const category = categoryName || "Occasionwear";
 
   return {
     id: product.id,
@@ -51,13 +41,25 @@ export function mapApiProduct(product: ApiProduct): Product {
           .map((image) => ({ src: image.url ?? "", alt: image.alt_text || product.name }))
           .filter((image) => Boolean(image.src))
       : [{ src: "/elvaren-logo.png", alt: product.name }],
-    variants: (product.product_variants ?? []).map((variant) => ({
-      id: variant.id,
-      sku: variant.sku,
-      size: variant.size,
-      colour: variant.colour,
-      stock: variant.in_stock ? 99 : 0,
-    })),
+    variants: (product.product_variants ?? []).map((variant) => {
+      const availableQuantity = variant.available_quantity;
+      const stockExact =
+        typeof availableQuantity === "number" && Number.isSafeInteger(availableQuantity);
+      const stock =
+        typeof availableQuantity === "number" && Number.isSafeInteger(availableQuantity)
+          ? Math.max(0, Math.min(99, availableQuantity))
+          : variant.in_stock
+            ? 1
+            : 0;
+      return {
+        id: variant.id,
+        sku: variant.sku,
+        size: variant.size,
+        colour: variant.colour,
+        stock,
+        stockExact,
+      };
+    }),
     badge: "Just arrived",
   };
 }

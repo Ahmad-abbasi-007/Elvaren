@@ -2,17 +2,17 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Heart, Minus, Plus, Truck, X } from "lucide-react";
 import { ProductCard } from "@/components/product-card";
 import { useStorefront } from "@/components/storefront-provider";
 import {
   getProductColours,
   getProductSizes,
-  products,
   type Product,
 } from "@/data/products";
 import { formatPrice } from "@/lib/format-price";
+import { fetchCatalog } from "@/lib/catalog";
 
 const colourSwatches: Record<string, string> = {
   Black: "#191817",
@@ -44,6 +44,8 @@ export function ProductDetail({ product }: { product: Product }) {
   const [quantity, setQuantity] = useState(1);
   const [activeImage, setActiveImage] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
+  const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
+  const [relatedError, setRelatedError] = useState("");
   const isWishlisted = wishlist.includes(product.id);
   const sizes = getProductSizes(product);
   const colours = getProductColours(product);
@@ -53,11 +55,27 @@ export function ProductDetail({ product }: { product: Product }) {
       variant.colour === selectedColour &&
       variant.stock > 0,
   );
-  const relatedProducts = useMemo(
-    () => products.filter((item) => item.audience === product.audience && item.id !== product.id).slice(0, 4),
-    [product.audience, product.id],
-  );
   const image = product.images[activeImage] ?? product.images[0];
+
+  useEffect(() => {
+    let active = true;
+    fetchCatalog(product.audience)
+      .then((items) => {
+        if (active) {
+          setRelatedProducts(items.filter((item) => item.id !== product.id).slice(0, 4));
+          setRelatedError("");
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setRelatedProducts([]);
+          setRelatedError("Related pieces could not be loaded.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [product.audience, product.id]);
 
   useEffect(() => {
     if (!isZoomed) return;
@@ -214,7 +232,9 @@ export function ProductDetail({ product }: { product: Product }) {
 
             <p aria-live="polite" className={selectedVariant ? "product-stock is-available" : "product-stock"}>
               {selectedVariant
-                ? selectedVariant.stock <= 3
+                ? selectedVariant.stockExact === false
+                  ? "In stock · availability confirmed when added to your bag"
+                  : selectedVariant.stock <= 3
                   ? `Only ${selectedVariant.stock} left in this size`
                   : "In stock · ready to wear"
                 : "This colour and size combination is unavailable"}
@@ -233,7 +253,7 @@ export function ProductDetail({ product }: { product: Product }) {
                 <span aria-live="polite">{quantity}</span>
                 <button
                   aria-label="Increase quantity"
-                  disabled={!selectedVariant || quantity >= selectedVariant.stock}
+                  disabled={!selectedVariant || quantity >= Math.min(selectedVariant.stock, 99)}
                   onClick={() => setQuantity((current) => current + 1)}
                   type="button"
                 >
@@ -265,7 +285,7 @@ export function ProductDetail({ product }: { product: Product }) {
               <Truck aria-hidden="true" size={18} strokeWidth={1.5} />
               <div>
                 <strong>Delivery across Pakistan</strong>
-                <span>Shipping estimate is shown in your bag. Checkout is not enabled in this preview.</span>
+                <span>Shipping and payment options are confirmed securely at checkout.</span>
               </div>
             </div>
             <div className="product-detail-assurance">
@@ -276,6 +296,7 @@ export function ProductDetail({ product }: { product: Product }) {
           </section>
         </div>
 
+        {relatedError && <p className="catalog-inline-error" role="status">{relatedError}</p>}
         {relatedProducts.length > 0 && (
           <section aria-labelledby="related-products-title" className="related-products">
             <div className="related-products__heading">

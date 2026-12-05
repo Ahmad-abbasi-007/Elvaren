@@ -85,12 +85,19 @@ export async function GET(request: Request) {
         .filter((item: { in_stock: boolean; variant_id: string }) => item.in_stock)
         .map((item: { in_stock: boolean; variant_id: string }) => item.variant_id),
     );
+    const availableQuantityById = new Map(
+      (availability.data ?? []).map((item: { available_quantity: number; variant_id: string }) => [
+        item.variant_id,
+        item.available_quantity,
+      ]),
+    );
 
     const products = (data ?? []).map((product) => ({
         ...product,
         product_variants: (product.product_variants ?? []).map((variant) => ({
           ...variant,
           in_stock: inStock.has(variant.id),
+          available_quantity: availableQuantityById.get(variant.id) ?? null,
         })),
         product_images: [...(product.product_images ?? [])].sort(
           (left, right) => Number(right.is_primary) - Number(left.is_primary) || left.sort_order - right.sort_order,

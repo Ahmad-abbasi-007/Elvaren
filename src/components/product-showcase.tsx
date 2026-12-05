@@ -6,7 +6,7 @@ import { CollectionLink } from "@/components/collection-link";
 import { ProductCard } from "@/components/product-card";
 import { SectionHeading } from "@/components/section-heading";
 import { useStorefront } from "@/components/storefront-provider";
-import { products, type AudienceFilter, type Product } from "@/data/products";
+import { type AudienceFilter, type Product } from "@/data/products";
 import { fetchCatalog } from "@/lib/catalog";
 
 const filters: { label: string; value: AudienceFilter }[] = [
@@ -36,7 +36,7 @@ export function ProductShowcase() {
       })
       .catch((error: unknown) => {
         if (active) {
-          setCatalogue(products);
+          setCatalogue([]);
           setCatalogueError(error instanceof Error ? error.message : "The live collection could not be loaded.");
         }
       })
@@ -101,6 +101,9 @@ export function ProductShowcase() {
         ))}
         {!catalogueLoading && !catalogueError && !catalogue.length && (
           <p className="admin-empty">No published pieces yet. Please check back soon.</p>
+        )}
+        {!catalogueLoading && catalogueError && (
+          <p className="catalog-inline-error" role="status">Published pieces are temporarily unavailable.</p>
         )}
       </div>
       {audienceFilter === "All" && filteredProducts.length > initialProductCount && (

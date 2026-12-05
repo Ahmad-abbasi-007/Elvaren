@@ -1,12 +1,6 @@
 export type Audience = "Men" | "Women" | "Kids";
 export type AudienceFilter = Audience | "All";
-export type ProductCategory =
-  | "Shalwar Kameez"
-  | "1-Piece"
-  | "2-Piece"
-  | "3-Piece"
-  | "4-Piece"
-  | "Occasionwear";
+export type ProductCategory = string;
 export type ProductCollection = "Casual" | "Formal" | "Festive" | "Everyday" | "Eid Edit";
 
 export type ProductImage = {
@@ -20,6 +14,7 @@ export type ProductVariant = {
   size: string;
   colour: string;
   stock: number;
+  stockExact?: boolean;
 };
 
 export type Product = {

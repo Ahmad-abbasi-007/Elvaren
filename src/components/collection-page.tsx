@@ -5,7 +5,6 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Search } from "lucide-react";
 import { ProductCard } from "@/components/product-card";
 import {
-  products,
   type AudienceFilter,
   type Product,
   type ProductCategory,
@@ -75,7 +74,7 @@ export function CollectionPage({ audience }: { audience: AudienceFilter }) {
       })
       .catch((error: unknown) => {
         if (active) {
-          setCatalogueProducts(products.filter((product) => audience === "All" || product.audience === audience));
+          setCatalogueProducts([]);
           setCatalogueError(error instanceof Error ? error.message : "The live collection could not be loaded.");
           setLoadedAudience(audience);
         }
@@ -277,9 +276,15 @@ export function CollectionPage({ audience }: { audience: AudienceFilter }) {
                 </select>
               </label>
             </div>
-            {catalogueError && <p className="catalog-inline-error" role="alert">{catalogueError} Showing the preview edit.</p>}
+            {catalogueError && <p className="catalog-inline-error" role="alert">{catalogueError}</p>}
             {catalogueLoading ? (
               <p className="catalog-inline-state" role="status">Loading the collection…</p>
+            ) : catalogueError ? (
+              <div className="catalog-empty-state">
+                <span className="eyebrow">COLLECTION UNAVAILABLE</span>
+                <h2>We couldn’t load the collection.</h2>
+                <p>Please try again shortly.</p>
+              </div>
             ) : !collectionProducts.length ? (
               <div className="catalog-empty-state">
                 <span className="eyebrow">THE NEXT EDIT IS IN THE MAKING</span>

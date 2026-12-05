@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ProductDetail } from "@/components/product-detail";
-import { products, type Product } from "@/data/products";
+import { type Product } from "@/data/products";
 import { mapApiProduct } from "@/lib/catalog";
 
 export function LiveProductPage({ slug }: { slug: string }) {
@@ -20,9 +20,7 @@ export function LiveProductPage({ slug }: { slug: string }) {
       })
       .catch((cause: unknown) => {
         if (!active) return;
-        const previewProduct = products.find((item) => item.slug === slug);
-        if (previewProduct) setProduct(previewProduct);
-        else setError(cause instanceof Error ? cause.message : "This piece could not be loaded.");
+        setError(cause instanceof Error ? cause.message : "This piece could not be loaded.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -36,5 +34,5 @@ export function LiveProductPage({ slug }: { slug: string }) {
   if (error || !product) {
     return <p className="catalog-inline-error" role="alert">{error || "This piece is unavailable."}</p>;
   }
-  return <ProductDetail product={product} />;
+  return <ProductDetail key={product.id} product={product} />;
 }

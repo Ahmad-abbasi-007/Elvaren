@@ -50,10 +50,6 @@ export async function GET() {
       p_guest_token: guestToken,
     });
     if (pruneError) throw pruneError;
-    if (guestToken) {
-      const { error } = await supabase.rpc("get_or_create_guest_cart", { p_guest_token: guestToken });
-      if (error) throw error;
-    }
     const { data, error } = await supabase.rpc("get_cart_contents", {
       p_guest_token: guestToken,
     });
@@ -68,6 +64,7 @@ export async function GET() {
       unit_price_paisa: number;
       quantity: number;
       in_stock: boolean;
+      available_quantity: number;
       image_path: string | null;
     }>;
     const productIds = [...new Set(cartItems.map((item) => item.product_id))];
@@ -78,6 +75,11 @@ export async function GET() {
     const slugById = new Map((productSlugs ?? []).map((product) => [product.id, product.slug]));
     const items = cartItems.map((item) => ({
       ...item,
+      available_quantity: Number.isSafeInteger(item.available_quantity)
+        ? Math.max(0, item.available_quantity)
+        : item.in_stock
+          ? 1
+          : 0,
       product_slug: slugById.get(item.product_id) ?? item.product_id,
       image_url: item.image_path
         ? withPublicImageUrl(supabase, { storage_path: item.image_path }).url

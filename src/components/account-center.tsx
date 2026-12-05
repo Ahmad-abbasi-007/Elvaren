@@ -41,7 +41,7 @@ const provinces = [
 
 export function AccountCenter({ mode }: { mode: AccountMode }) {
   const router = useRouter();
-  const { setPanel } = useStorefront();
+  const { setPanel, clearBackendCart } = useStorefront();
   const [profile, setProfile] = useState<{ full_name: string; email: string; phone: string } | null>(null);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
@@ -180,14 +180,22 @@ export function AccountCenter({ mode }: { mode: AccountMode }) {
   };
 
   const signOut = async () => {
-    const response = await fetch("/api/auth/logout", { method: "POST" });
-    if (!response.ok) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
       const result = await response.json();
-      setError(result.error ?? "Sign out failed.");
-      return;
+      if (!response.ok) throw new Error(result.error ?? "Sign out failed.");
+      clearBackendCart();
+      window.dispatchEvent(new Event("elvaren:session-ended"));
+      setPanel(null);
+      router.replace("/");
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Sign out failed. Please try again.");
+    } finally {
+      setBusy(false);
     }
-    router.replace("/");
-    router.refresh();
   };
 
   const titles = { home: "Your account", addresses: "Delivery addresses", orders: "Your orders" };
@@ -209,7 +217,7 @@ export function AccountCenter({ mode }: { mode: AccountMode }) {
             <Link href="/account">Overview</Link>
             <Link href="/account/orders">Orders</Link>
             <Link href="/account/addresses">Addresses</Link>
-            <button onClick={signOut} type="button"><LogOut size={14} /> Sign out</button>
+            <button disabled={busy} onClick={signOut} type="button"><LogOut size={14} /> Sign out</button>
           </nav>
           {mode === "home" && (
             <>

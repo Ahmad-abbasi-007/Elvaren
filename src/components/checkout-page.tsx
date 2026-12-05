@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useStorefront } from "@/components/storefront-provider";
 import { formatPrice } from "@/lib/format-price";
-import { storeConfig } from "@/data/store-config";
 
 type CheckoutProfile = { full_name: string; email: string; phone: string };
 type PaymentMethod = "cod" | "manual_bank_transfer" | "jazzcash" | "easypaisa" | "card";
@@ -22,7 +21,8 @@ const provinces = [
 
 export function CheckoutPage() {
   const router = useRouter();
-  const { backendCart, setPanel } = useStorefront();
+  const { backendCart, setPanel, refreshBackendCart, shippingSettings, shippingSettingsError } = useStorefront();
+  const idempotencyAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const [profile, setProfile] = useState<CheckoutProfile | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [couponCode, setCouponCode] = useState("");
@@ -60,14 +60,21 @@ export function CheckoutPage() {
     };
   }, []);
 
-  const subtotal = useMemo(
-    () => backendCart.reduce((total, item) => total + item.unit_price_paisa * item.quantity, 0) / 100,
+  const subtotalPaisa = useMemo(
+    () => backendCart.reduce((total, item) => total + item.unit_price_paisa * item.quantity, 0),
     [backendCart],
   );
-  const shipping = !backendCart.length || subtotal >= storeConfig.freeShippingThreshold
+  const subtotal = subtotalPaisa / 100;
+  const shippingPaisa = !backendCart.length
     ? 0
-    : storeConfig.shippingFee;
-  const estimate = subtotal + shipping;
+    : !shippingSettings
+      ? null
+      : shippingSettings.free_shipping_threshold_paisa !== null &&
+          subtotalPaisa >= shippingSettings.free_shipping_threshold_paisa
+        ? 0
+        : shippingSettings.shipping_fee_paisa;
+  const shipping = shippingPaisa === null ? null : shippingPaisa / 100;
+  const estimate = shipping === null ? null : subtotal + shipping;
 
   const placeOrder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -83,27 +90,40 @@ export function CheckoutPage() {
     setSubmitting(true);
     setError("");
     try {
+      const payload = {
+        customer: { name, email, phone },
+        shippingAddress: {
+          province,
+          city,
+          area,
+          address_line: addressLine,
+          postal_code: postalCode || undefined,
+        },
+        paymentMethod,
+        couponCode: couponCode.trim() || undefined,
+      };
+      const fingerprint = JSON.stringify({
+        payload,
+        cart: backendCart.map((item) => [item.variant_id, item.quantity, item.unit_price_paisa]),
+      });
+      if (idempotencyAttempt.current?.fingerprint !== fingerprint) {
+        idempotencyAttempt.current = { fingerprint, key: crypto.randomUUID() };
+      }
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Idempotency-Key": crypto.randomUUID(),
+          "Idempotency-Key": idempotencyAttempt.current.key,
         },
-        body: JSON.stringify({
-          customer: { name, email, phone },
-          shippingAddress: {
-            province,
-            city,
-            area,
-            address_line: addressLine,
-            postal_code: postalCode || undefined,
-          },
-          paymentMethod,
-          couponCode: couponCode.trim() || undefined,
-        }),
+        body: JSON.stringify(payload),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Your order could not be placed.");
+      if (typeof result.order?.id !== "string") throw new Error("Order confirmation could not be loaded.");
+      idempotencyAttempt.current = null;
+      await refreshBackendCart().catch((cause: unknown) => {
+        console.error("Could not refresh the cart after a completed order.", cause);
+      });
       router.push(`/order-success/${result.order.id}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Your order could not be placed.");
@@ -191,8 +211,9 @@ export function CheckoutPage() {
             <input maxLength={64} onChange={(event) => setCouponCode(event.target.value)} value={couponCode} />
           </label>
           <div className="checkout-total-row"><span>Subtotal estimate</span><strong>{formatPrice(subtotal)}</strong></div>
-          <div className="checkout-total-row"><span>Shipping estimate</span><strong>{shipping ? formatPrice(shipping) : "Complimentary"}</strong></div>
-          <div className="checkout-total-row checkout-total-row--grand"><span>Estimated total</span><strong>{formatPrice(estimate)}</strong></div>
+          <div className="checkout-total-row"><span>Shipping estimate</span><strong>{shipping === null ? "Unavailable" : shipping ? formatPrice(shipping) : "Complimentary"}</strong></div>
+          <div className="checkout-total-row checkout-total-row--grand"><span>Estimated total</span><strong>{estimate === null ? "Unavailable" : formatPrice(estimate)}</strong></div>
+          {shippingSettingsError && <p className="checkout-recalculation" role="status">Shipping could not be estimated just now; the server will confirm the exact charge before placing the order.</p>}
           <p className="checkout-recalculation">Final prices, stock, coupon and shipping are recalculated by the server before the order is created.</p>
           <button className="button button--dark button--full" disabled={submitting || !backendCart.length} type="submit">
             {submitting ? "Placing order…" : "Place order"} <ArrowRight size={15} />
