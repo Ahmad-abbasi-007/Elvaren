@@ -336,12 +336,11 @@ export function AdminDashboard({ email }: { email: string }) {
   const deleteOrder = (order: AdminOrder) => {
     if (
       order.status !== "cancelled" ||
-      order.payment_method !== "manual_bank_transfer" ||
-      order.payments[0]?.provider !== "manual_bank_transfer" ||
+      order.payments[0]?.provider !== order.payment_method ||
       order.payments[0]?.status !== "failed"
     ) return;
     if (!window.confirm(
-      `Permanently delete cancelled order ${order.order_number} and its bank-transfer receipt? This cannot be undone.`,
+      `Permanently delete cancelled order ${order.order_number} and any payment receipt? This cannot be undone.`,
     )) return;
     void withAction(`delete-order-${order.id}`, async () => {
       const result = await requestJson<{ message: string; cleanupWarning?: boolean }>(
@@ -1197,8 +1196,7 @@ function OrderTable({
           {orders.map((order) => {
             const payment = order.payments[0];
             const canDelete = order.status === "cancelled"
-              && order.payment_method === "manual_bank_transfer"
-              && payment?.provider === "manual_bank_transfer"
+              && payment?.provider === order.payment_method
               && payment.status === "failed";
             return (
             <tr key={order.id}>
@@ -1217,12 +1215,12 @@ function OrderTable({
                   className="admin-danger-button admin-order-delete"
                   disabled={!canDelete || busyAction === `delete-order-${order.id}`}
                   onClick={() => onDeleteOrder(order)}
-                  title={canDelete ? "Permanently delete this cancelled order and its receipt" : "Cancel the order and mark its manual transfer as failed first"}
+                  title={canDelete ? "Permanently delete this cancelled order and any receipt" : "Cancel the order and mark its payment as failed first"}
                   type="button"
                 >
                   {busyAction === `delete-order-${order.id}` ? "Deleting…" : "Delete order"}
                 </button>
-                {!canDelete && <small className="admin-delete-hint">Available for cancelled, failed bank transfers.</small>}
+                {!canDelete && <small className="admin-delete-hint">Available for cancelled orders with failed payments, regardless of payment method.</small>}
               </td>
               <td>{order.customer_name}<small>{order.customer_email}</small></td>
               <td>{formatPaisa(order.total_paisa)}</td>

@@ -33,11 +33,10 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
     const payment = Array.isArray(order.payments) ? order.payments[0] : order.payments;
     if (
       order.status !== "cancelled" ||
-      order.payment_method !== "manual_bank_transfer" ||
-      payment?.provider !== "manual_bank_transfer" ||
-      payment.status !== "failed"
+      payment?.provider !== order.payment_method ||
+      payment?.status !== "failed"
     ) {
-      throw new ApiError("Only cancelled bank-transfer orders with a failed payment can be permanently deleted.", 409);
+      throw new ApiError("Only cancelled orders with a failed payment can be permanently deleted.", 409);
     }
 
     if (payment.receipt_path) {
@@ -47,7 +46,10 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
       }
     }
 
-    const { error } = await supabase.rpc("admin_delete_failed_transfer_order", { p_order_id: id });
+    const { error } = await supabase.rpc("admin_delete_cancelled_failed_order", { p_order_id: id });
+    if (error?.code === "PGRST202") {
+      throw new ApiError("Apply the order-deletion Supabase migration before deleting cancelled orders with failed payments.", 503);
+    }
     if (error?.code === "P0001") throw new ApiError(error.message, 409);
     if (error) throw error;
 
@@ -58,18 +60,20 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
           .from("payment-receipts")
           .remove([payment.receipt_path]);
         if (storageError) {
-          console.error("[admin] Could not clean up deleted bank-transfer receipt", storageError.message);
+          console.error("[admin] Could not clean up deleted payment receipt", storageError.message);
           cleanupWarning = true;
         }
       } catch (storageError) {
-        console.error("[admin] Could not clean up deleted bank-transfer receipt", storageError);
+        console.error("[admin] Could not clean up deleted payment receipt", storageError);
         cleanupWarning = true;
       }
     }
     return Response.json({
       message: cleanupWarning
-        ? "Order deleted, but the bank-transfer receipt file could not be removed."
-        : "Order and its bank-transfer receipt permanently deleted.",
+        ? "Order deleted, but its payment receipt file could not be removed."
+        : payment.receipt_path
+          ? "Order and its payment receipt permanently deleted."
+          : "Order permanently deleted.",
       cleanupWarning,
     });
   } catch (error) {
