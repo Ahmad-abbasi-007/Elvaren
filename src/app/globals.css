@@ -1366,6 +1366,16 @@ img {
   font-size: 22px;
 }
 
+.mobile-panel-nav__account {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #e0ddd5;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
 .mobile-panel-nav__link svg {
   color: #a88b5a;
 }
@@ -1492,9 +1502,12 @@ img {
   }
 
   .desktop-nav,
-  .header-account,
   .header-wishlist {
     display: none;
+  }
+
+  .header-account {
+    display: inline-grid;
   }
 
   .brand-lockup__image {

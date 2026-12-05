@@ -12,7 +12,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Heart, Minus, Plus, Search, ShoppingBag, X } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Heart, Minus, Plus, Search, ShoppingBag, UserRound, X } from "lucide-react";
 import {
   getAvailableVariants,
   getProductImage,
@@ -689,6 +689,17 @@ function StorePanel() {
                 <ArrowRight size={17} strokeWidth={1.5} />
               </Link>
             ))}
+            <button
+              className="mobile-panel-nav__link mobile-panel-nav__account"
+              onClick={() => {
+                changeAccountMode("login");
+                setPanel("account");
+              }}
+              type="button"
+            >
+              Sign in / create account
+              <UserRound aria-hidden="true" size={17} strokeWidth={1.5} />
+            </button>
           </nav>
         )}
 

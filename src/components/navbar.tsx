@@ -74,7 +74,7 @@ export function Navbar() {
             <Search size={19} strokeWidth={1.5} />
           </button>
           <button
-            aria-label="Account"
+            aria-label="Sign in or create account"
             className="icon-button header-account"
             onClick={() => setPanel("account")}
             type="button"
