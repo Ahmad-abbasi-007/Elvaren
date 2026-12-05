@@ -3403,6 +3403,7 @@ img {
 .admin-outline-button,
 .admin-refresh,
 .admin-small-button,
+.admin-danger-button,
 .admin-primary-button {
   display: inline-flex;
   min-height: 40px;
@@ -3428,6 +3429,22 @@ img {
   color: #f7f5f0;
 }
 
+.admin-danger-button {
+  border-color: #dec2bd;
+  background: #fbf3f1;
+  color: #8d4038;
+}
+
+.admin-danger-button:hover:not(:disabled) {
+  border-color: #8d4038;
+  background: #8d4038;
+  color: #fffefa;
+}
+
+.admin-danger-button:disabled {
+  cursor: not-allowed;
+}
+
 .admin-primary-button {
   border-color: #24231f;
   background: #24231f;
@@ -3441,6 +3458,7 @@ img {
 .admin-outline-button:disabled,
 .admin-refresh:disabled,
 .admin-small-button:disabled,
+.admin-danger-button:disabled,
 .admin-primary-button:disabled {
   cursor: wait;
   opacity: 0.55;
@@ -3668,6 +3686,19 @@ img {
   line-height: 1.5;
 }
 
+.admin-order-delete {
+  min-height: 30px;
+  padding: 0 9px;
+  margin-top: 8px;
+  font-size: 8px;
+}
+
+.admin-delete-hint {
+  max-width: 150px;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
 .admin-order-details p {
   margin: 4px 0;
 }
@@ -3728,6 +3759,31 @@ img {
 
 .admin-product-card .admin-panel__heading {
   align-items: flex-start;
+}
+
+.admin-product-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-product-header-actions .admin-status-control {
+  min-width: 90px;
+}
+
+.admin-product-edit {
+  padding: 18px 0;
+  border-top: 1px solid #e6e2d9;
+  border-bottom: 1px solid #e6e2d9;
+  margin-bottom: 16px;
+}
+
+.admin-product-edit__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .admin-product-readiness {
@@ -4087,6 +4143,15 @@ img {
   .admin-variant-row {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .admin-product-header-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .admin-product-header-actions .admin-status-control {
+    width: 100%;
   }
 
   .admin-stock-form {

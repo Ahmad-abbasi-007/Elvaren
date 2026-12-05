@@ -34,6 +34,7 @@ type AdminProduct = {
   description: string;
   status: "draft" | "active" | "archived";
   price_paisa: number;
+  compare_at_price_paisa: number | null;
   product_variants: ProductVariant[];
   product_images: ProductImage[];
 };
@@ -76,6 +77,7 @@ type ShippingSettings = {
 };
 type ApiFailure = { error?: string };
 type ProductDraft = { name: string; slug: string; description: string; price: string; categoryId: string };
+type ProductEditDraft = ProductDraft & { compareAtPrice: string };
 type VariantDraft = { sku: string; size: string; colour: string; price: string };
 type CategoryDraft = { name: string; slug: string; audience: "men" | "women" | "kids" };
 type CouponDraft = { code: string; discountType: "percentage" | "fixed"; value: string; minimum: string };
@@ -105,6 +107,10 @@ const emptyProductDraft: ProductDraft = {
   description: "",
   price: "",
   categoryId: "",
+};
+const emptyProductEditDraft: ProductEditDraft = {
+  ...emptyProductDraft,
+  compareAtPrice: "",
 };
 const emptyCategoryDraft: CategoryDraft = { name: "", slug: "", audience: "women" };
 const emptyCouponDraft: CouponDraft = { code: "", discountType: "percentage", value: "", minimum: "" };
@@ -180,6 +186,8 @@ export function AdminDashboard({ email }: { email: string }) {
   const [shippingFee, setShippingFee] = useState("");
   const [freeShippingThreshold, setFreeShippingThreshold] = useState("");
   const [productDraft, setProductDraft] = useState<ProductDraft>(emptyProductDraft);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [productEditDraft, setProductEditDraft] = useState<ProductEditDraft>(emptyProductEditDraft);
   const [variantDrafts, setVariantDrafts] = useState<Record<string, VariantDraft>>({});
   const [stockInputs, setStockInputs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -286,6 +294,34 @@ export function AdminDashboard({ email }: { email: string }) {
     });
   };
 
+  const deleteOrder = (order: AdminOrder) => {
+    if (
+      order.status !== "cancelled" ||
+      order.payment_method !== "manual_bank_transfer" ||
+      order.payments[0]?.provider !== "manual_bank_transfer" ||
+      order.payments[0]?.status !== "failed"
+    ) return;
+    if (!window.confirm(
+      `Permanently delete cancelled order ${order.order_number} and its bank-transfer receipt? This cannot be undone.`,
+    )) return;
+    void withAction(`delete-order-${order.id}`, async () => {
+      const result = await requestJson<{ message: string; cleanupWarning?: boolean }>(
+        `/api/admin/orders/${order.id}`,
+        { method: "DELETE" },
+      );
+      setReceiptUrls((current) => {
+        const next = { ...current };
+        delete next[order.id];
+        return next;
+      });
+      setNotice(result.message);
+      await loadDashboard();
+      if (result.cleanupWarning) {
+        setErrorMessage("The order was deleted, but its receipt file may need manual cleanup.");
+      }
+    });
+  };
+
   const changePaymentStatus = (order: AdminOrder, status: typeof paymentStatuses[number]) => {
     const payment = order.payments?.[0];
     if (!payment || payment.status === status) return;
@@ -339,6 +375,64 @@ export function AdminDashboard({ email }: { email: string }) {
       setProductDraft(emptyProductDraft);
       setNotice("Product saved as a draft. Add a variant and stock before publishing.");
       await loadDashboard();
+    });
+  };
+
+  const startProductEdit = (product: AdminProduct) => {
+    setEditingProductId(product.id);
+    setProductEditDraft({
+      name: product.name,
+      slug: product.slug,
+      description: product.description,
+      price: (product.price_paisa / 100).toFixed(2),
+      compareAtPrice: product.compare_at_price_paisa === null
+        ? ""
+        : (product.compare_at_price_paisa / 100).toFixed(2),
+      categoryId: product.category_id ?? "",
+    });
+  };
+
+  const saveProductEdit = (event: FormEvent<HTMLFormElement>, product: AdminProduct) => {
+    event.preventDefault();
+    void withAction(`edit-product-${product.id}`, async () => {
+      await requestJson(`/api/admin/products/${product.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: productEditDraft.name.trim(),
+          slug: productEditDraft.slug.trim(),
+          description: productEditDraft.description.trim(),
+          category_id: productEditDraft.categoryId,
+          price_paisa: toPaisa(productEditDraft.price),
+          compare_at_price_paisa: productEditDraft.compareAtPrice.trim()
+            ? toPaisa(productEditDraft.compareAtPrice)
+            : null,
+        }),
+      });
+      setEditingProductId(null);
+      setProductEditDraft(emptyProductEditDraft);
+      setNotice(`${product.name} updated.`);
+      await loadDashboard();
+    });
+  };
+
+  const deleteProduct = (product: AdminProduct) => {
+    if (!window.confirm(
+      `Permanently delete "${product.name}" and its images? Products with order history cannot be deleted. This cannot be undone.`,
+    )) return;
+    void withAction(`delete-product-${product.id}`, async () => {
+      const result = await requestJson<{ message: string; cleanupWarning?: boolean }>(
+        `/api/admin/products/${product.id}`,
+        { method: "DELETE" },
+      );
+      if (editingProductId === product.id) {
+        setEditingProductId(null);
+        setProductEditDraft(emptyProductEditDraft);
+      }
+      setNotice(result.message);
+      await loadDashboard();
+      if (result.cleanupWarning) {
+        setErrorMessage("The product was deleted, but one or more image files may need manual cleanup.");
+      }
     });
   };
 
@@ -585,7 +679,7 @@ export function AdminDashboard({ email }: { email: string }) {
                   <div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent orders</h2></div>
                   <button className="text-button" onClick={() => setSection("orders")} type="button">View all orders</button>
                 </div>
-                <OrderTable orders={orders.slice(0, 6)} onStatusChange={changeOrderStatus} onPaymentStatusChange={changePaymentStatus} onReceiptRequest={loadReceipt} receiptUrls={receiptUrls} busyAction={busyAction} />
+                <OrderTable orders={orders.slice(0, 6)} onStatusChange={changeOrderStatus} onPaymentStatusChange={changePaymentStatus} onReceiptRequest={loadReceipt} onDeleteOrder={deleteOrder} receiptUrls={receiptUrls} busyAction={busyAction} />
                 {!orders.length && <p className="admin-empty">No orders have been placed yet.</p>}
               </div>
             </section>
@@ -597,7 +691,7 @@ export function AdminDashboard({ email }: { email: string }) {
                 <div><span className="eyebrow">FULFILMENT</span><h2>Orders</h2></div>
                 <span className="admin-count">{orders.length} recent</span>
               </div>
-              <OrderTable orders={orders} onStatusChange={changeOrderStatus} onPaymentStatusChange={changePaymentStatus} onReceiptRequest={loadReceipt} receiptUrls={receiptUrls} busyAction={busyAction} />
+              <OrderTable orders={orders} onStatusChange={changeOrderStatus} onPaymentStatusChange={changePaymentStatus} onReceiptRequest={loadReceipt} onDeleteOrder={deleteOrder} receiptUrls={receiptUrls} busyAction={busyAction} />
               {!orders.length && <p className="admin-empty">Orders will appear here after the Supabase checkout is connected.</p>}
             </section>
           )}
@@ -650,6 +744,12 @@ export function AdminDashboard({ email }: { email: string }) {
               <div className="admin-product-list">
                 {products.map((product) => {
                   const readiness = getProductReadiness(product, categories);
+                  const productBusy = busyAction === product.id
+                    || busyAction === `edit-product-${product.id}`
+                    || busyAction === `delete-product-${product.id}`
+                    || busyAction === `image-${product.id}`
+                    || busyAction === `variant-${product.id}`
+                    || product.product_variants.some((variant) => busyAction === `stock-${variant.id}`);
                   return (
                   <article className="admin-panel admin-product-card" key={product.id}>
                     <div className="admin-panel__heading">
@@ -658,19 +758,76 @@ export function AdminDashboard({ email }: { email: string }) {
                         <h2>{product.name}</h2>
                         <span className="admin-muted">{formatPaisa(product.price_paisa)} · {product.product_variants.length} variants</span>
                       </div>
-                      <label className="admin-status-control">
-                        <span>Status</span>
-                        <select
-                          disabled={busyAction === product.id}
-                          onChange={(event) => changeProductStatus(product, event.target.value as AdminProduct["status"])}
-                          value={product.status}
+                      <div className="admin-product-header-actions">
+                        <button
+                          className="admin-small-button"
+                          disabled={productBusy}
+                          onClick={() => editingProductId === product.id
+                            ? setEditingProductId(null)
+                            : startProductEdit(product)}
+                          type="button"
                         >
-                          <option value="draft">Draft</option>
-                          <option disabled={!readiness.canPublish} value="active">Active</option>
-                          <option value="archived">Archived</option>
-                        </select>
-                      </label>
+                          {editingProductId === product.id ? "Cancel edit" : "Edit details"}
+                        </button>
+                        <button
+                          className="admin-danger-button"
+                          disabled={productBusy}
+                          onClick={() => deleteProduct(product)}
+                          type="button"
+                        >
+                          Delete product
+                        </button>
+                        <label className="admin-status-control">
+                          <span>Status</span>
+                          <select
+                            disabled={productBusy}
+                            onChange={(event) => changeProductStatus(product, event.target.value as AdminProduct["status"])}
+                            value={product.status}
+                          >
+                            <option value="draft">Draft</option>
+                            <option disabled={!readiness.canPublish} value="active">Active</option>
+                            <option value="archived">Archived</option>
+                          </select>
+                        </label>
+                      </div>
                     </div>
+                    {editingProductId === product.id && (
+                      <form className="admin-form-grid admin-product-edit" onSubmit={(event) => saveProductEdit(event, product)}>
+                        <label>
+                          Product name
+                          <input maxLength={180} onChange={(event) => setProductEditDraft((current) => ({ ...current, name: event.target.value }))} required value={productEditDraft.name} />
+                        </label>
+                        <label>
+                          URL slug
+                          <input maxLength={180} onChange={(event) => setProductEditDraft((current) => ({ ...current, slug: event.target.value }))} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required value={productEditDraft.slug} />
+                        </label>
+                        <label>
+                          Price (Rs.)
+                          <input min="0" onChange={(event) => setProductEditDraft((current) => ({ ...current, price: event.target.value }))} required step="0.01" type="number" value={productEditDraft.price} />
+                        </label>
+                        <label>
+                          Compare-at price (Rs.)
+                          <input min={productEditDraft.price || "0"} onChange={(event) => setProductEditDraft((current) => ({ ...current, compareAtPrice: event.target.value }))} step="0.01" type="number" value={productEditDraft.compareAtPrice} />
+                        </label>
+                        <label>
+                          Category
+                          <select onChange={(event) => setProductEditDraft((current) => ({ ...current, categoryId: event.target.value }))} required value={productEditDraft.categoryId}>
+                            <option value="">Choose a category</option>
+                            {categories.map((category) => <option key={category.id} value={category.id}>{category.name} · {category.audience}</option>)}
+                          </select>
+                        </label>
+                        <label className="admin-form-grid__wide">
+                          Description
+                          <textarea maxLength={10000} onChange={(event) => setProductEditDraft((current) => ({ ...current, description: event.target.value }))} rows={3} value={productEditDraft.description} />
+                        </label>
+                        <div className="admin-form-grid__wide admin-product-edit__actions">
+                          <button className="admin-primary-button" disabled={busyAction === `edit-product-${product.id}`} type="submit">
+                            {busyAction === `edit-product-${product.id}` ? "Saving…" : "Save product"}
+                          </button>
+                          <button className="admin-outline-button" disabled={productBusy} onClick={() => setEditingProductId(null)} type="button">Cancel</button>
+                        </div>
+                      </form>
+                    )}
                     <div className={`admin-product-readiness${product.status === "active" ? " is-live" : ""}`}>
                       {product.status === "active"
                         ? "Published: customers can see this product in the storefront."
@@ -898,6 +1055,7 @@ function OrderTable({
   onStatusChange,
   onPaymentStatusChange,
   onReceiptRequest,
+  onDeleteOrder,
   receiptUrls,
   busyAction,
 }: {
@@ -905,6 +1063,7 @@ function OrderTable({
   onStatusChange: (order: AdminOrder, status: OrderStatus) => void;
   onPaymentStatusChange: (order: AdminOrder, status: typeof paymentStatuses[number]) => void;
   onReceiptRequest: (order: AdminOrder) => void;
+  onDeleteOrder: (order: AdminOrder) => void;
   receiptUrls: Record<string, string>;
   busyAction: string;
 }) {
@@ -913,7 +1072,13 @@ function OrderTable({
       <table className="admin-table">
         <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Payment</th><th>Placed</th><th>Fulfilment</th></tr></thead>
         <tbody>
-          {orders.map((order) => (
+          {orders.map((order) => {
+            const payment = order.payments[0];
+            const canDelete = order.status === "cancelled"
+              && order.payment_method === "manual_bank_transfer"
+              && payment?.provider === "manual_bank_transfer"
+              && payment.status === "failed";
+            return (
             <tr key={order.id}>
               <td>
                 <strong>{order.order_number}</strong>
@@ -926,6 +1091,16 @@ function OrderTable({
                     <p>{order.shipping_address?.address_line}, {order.shipping_address?.area}, {order.shipping_address?.city}, {order.shipping_address?.province}</p>
                   </div>
                 </details>
+                <button
+                  className="admin-danger-button admin-order-delete"
+                  disabled={!canDelete || busyAction === `delete-order-${order.id}`}
+                  onClick={() => onDeleteOrder(order)}
+                  title={canDelete ? "Permanently delete this cancelled order and its receipt" : "Cancel the order and mark its manual transfer as failed first"}
+                  type="button"
+                >
+                  {busyAction === `delete-order-${order.id}` ? "Deleting…" : "Delete order"}
+                </button>
+                {!canDelete && <small className="admin-delete-hint">Available for cancelled, failed bank transfers.</small>}
               </td>
               <td>{order.customer_name}<small>{order.customer_email}</small></td>
               <td>{formatPaisa(order.total_paisa)}</td>
@@ -962,7 +1137,8 @@ function OrderTable({
                 </select>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

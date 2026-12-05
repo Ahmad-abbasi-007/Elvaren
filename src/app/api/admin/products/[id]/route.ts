@@ -89,15 +89,82 @@ export async function DELETE(_request: Request, { params }: RouteParams) {
   try {
     const { id } = await params;
     const { supabase } = await requireAdmin();
-    const { data, error } = await supabase
+    const { data: product, error: productError } = await supabase
       .from("products")
-      .update({ status: "archived" })
+      .select("id")
       .eq("id", id)
-      .select("id, status")
       .maybeSingle();
+    if (productError) throw productError;
+    if (!product) throw new ApiError("Product not found.", 404);
+
+    const [{ data: orderItem, error: orderItemError }, { data: variants, error: variantError }] = await Promise.all([
+      supabase
+        .from("order_items")
+        .select("id")
+        .eq("product_id", id)
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("product_variants")
+        .select("id")
+        .eq("product_id", id),
+    ]);
+    if (orderItemError) throw orderItemError;
+    if (variantError) throw variantError;
+    if (orderItem) {
+      throw new ApiError("This product has order history and cannot be permanently deleted. Archive it instead.", 409);
+    }
+    if (variants?.length) {
+      const { data: variantOrderItem, error: variantOrderItemError } = await supabase
+        .from("order_items")
+        .select("id")
+        .in("variant_id", variants.map((variant) => variant.id))
+        .limit(1)
+        .maybeSingle();
+      if (variantOrderItemError) throw variantOrderItemError;
+      if (variantOrderItem) {
+        throw new ApiError("This product has order history and cannot be permanently deleted. Archive it instead.", 409);
+      }
+    }
+
+    const { data: images, error: imageError } = await supabase
+      .from("product_images")
+      .select("storage_path")
+      .eq("product_id", id);
+    if (imageError) throw imageError;
+    const filesByBucket = new Map<string, Set<string>>();
+    for (const image of images ?? []) {
+      const [bucket, ...pathParts] = image.storage_path.split("/");
+      if (!["product-images", "product-galleries"].includes(bucket) || pathParts.length === 0) {
+        throw new ApiError("A product image has an invalid storage path; the product was not deleted.", 409);
+      }
+      const paths = filesByBucket.get(bucket) ?? new Set<string>();
+      paths.add(pathParts.join("/"));
+      filesByBucket.set(bucket, paths);
+    }
+    const { error } = await supabase.rpc("admin_delete_product", { p_product_id: id });
+    if (error?.code === "P0001") throw new ApiError(error.message, 409);
     if (error) throw error;
-    if (!data) throw new ApiError("Product not found.", 404);
-    return Response.json({ product: data });
+
+    let cleanupWarning = false;
+    for (const [bucket, paths] of filesByBucket) {
+      try {
+        const { error: storageError } = await supabase.storage.from(bucket).remove([...paths]);
+        if (storageError) {
+          console.error("[admin] Could not clean up deleted product images", storageError.message);
+          cleanupWarning = true;
+        }
+      } catch (storageError) {
+        console.error("[admin] Could not clean up deleted product images", storageError);
+        cleanupWarning = true;
+      }
+    }
+    return Response.json({
+      message: cleanupWarning
+        ? "Product deleted, but some image files could not be removed."
+        : "Product permanently deleted.",
+      cleanupWarning,
+    });
   } catch (error) {
     return apiErrorResponse(error);
   }
