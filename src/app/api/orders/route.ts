@@ -9,7 +9,11 @@ export async function GET() {
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
     if (error) throw error;
-    return Response.json({ orders: data });
+    const orders = (data ?? []).map((order) => ({
+      ...order,
+      payments: Array.isArray(order.payments) ? order.payments : order.payments ? [order.payments] : [],
+    }));
+    return Response.json({ orders });
   } catch (error) {
     return apiErrorResponse(error);
   }

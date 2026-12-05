@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { ApiError, apiErrorResponse, readJson } from "@/lib/api";
 import { cartItemSchema, cartQuantitySchema } from "@/lib/schemas";
+import { withPublicImageUrl } from "@/lib/product-media";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const guestCookieName = "elv_guest_cart";
@@ -57,7 +58,32 @@ export async function GET() {
       p_guest_token: guestToken,
     });
     if (error) throw error;
-    return Response.json({ items: data ?? [] });
+    const cartItems = (data ?? []) as Array<{
+      variant_id: string;
+      product_id: string;
+      sku: string;
+      product_name: string;
+      size: string;
+      colour: string;
+      unit_price_paisa: number;
+      quantity: number;
+      in_stock: boolean;
+      image_path: string | null;
+    }>;
+    const productIds = [...new Set(cartItems.map((item) => item.product_id))];
+    const { data: productSlugs, error: productError } = productIds.length
+      ? await supabase.from("products").select("id, slug").in("id", productIds)
+      : { data: [], error: null };
+    if (productError) throw productError;
+    const slugById = new Map((productSlugs ?? []).map((product) => [product.id, product.slug]));
+    const items = cartItems.map((item) => ({
+      ...item,
+      product_slug: slugById.get(item.product_id) ?? item.product_id,
+      image_url: item.image_path
+        ? withPublicImageUrl(supabase, { storage_path: item.image_path }).url
+        : null,
+    }));
+    return Response.json({ items });
   } catch (error) {
     return apiErrorResponse(error);
   }

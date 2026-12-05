@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Boxes, ClipboardList, LayoutDashboard, LogOut, RefreshCw, Settings2, Users, type LucideIcon } from "lucide-react";
 import { formatPaisa } from "@/lib/format-price";
 
-type AdminSection = "overview" | "orders" | "products" | "customers" | "settings";
+type AdminSection = "overview" | "orders" | "products" | "categories" | "coupons" | "customers" | "settings";
 type OrderStatus = "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled" | "returned";
 type Report = {
   total_customers: number;
@@ -34,6 +35,7 @@ type AdminProduct = {
   status: "draft" | "active" | "archived";
   price_paisa: number;
   product_variants: ProductVariant[];
+  product_images: ProductImage[];
 };
 type AdminOrder = {
   id: string;
@@ -44,6 +46,9 @@ type AdminOrder = {
   customer_email: string;
   total_paisa: number;
   created_at: string;
+  shipping_address: Record<string, string>;
+  order_items: Array<{ product_name: string; sku: string; size: string; colour: string; unit_price_paisa: number; quantity: number }>;
+  payments: Array<{ id: string; status: string; provider: string; amount_paisa: number; receipt_path: string | null }>;
 };
 type AdminCustomer = {
   id: string;
@@ -53,6 +58,18 @@ type AdminCustomer = {
   created_at: string;
 };
 type Category = { id: string; name: string; audience: string };
+type Coupon = {
+  id: string;
+  code: string;
+  discount_type: "percentage" | "fixed";
+  discount_value: number;
+  minimum_subtotal_paisa: number;
+  usage_count: number;
+  usage_limit: number | null;
+  expires_at: string | null;
+  is_active: boolean;
+};
+type ProductImage = { id: string; storage_path: string; url: string; alt_text: string; is_primary: boolean };
 type ShippingSettings = {
   shipping_fee_paisa: number;
   free_shipping_threshold_paisa: number | null;
@@ -60,6 +77,8 @@ type ShippingSettings = {
 type ApiFailure = { error?: string };
 type ProductDraft = { name: string; slug: string; description: string; price: string; categoryId: string };
 type VariantDraft = { sku: string; size: string; colour: string; price: string };
+type CategoryDraft = { name: string; slug: string; audience: "men" | "women" | "kids" };
+type CouponDraft = { code: string; discountType: "percentage" | "fixed"; value: string; minimum: string };
 
 const orderStatuses: OrderStatus[] = [
   "pending",
@@ -70,10 +89,13 @@ const orderStatuses: OrderStatus[] = [
   "cancelled",
   "returned",
 ];
+const paymentStatuses = ["pending", "awaiting_verification", "paid", "failed", "refunded"] as const;
 const sections: { id: AdminSection; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "orders", label: "Orders", icon: ClipboardList },
   { id: "products", label: "Products & stock", icon: Boxes },
+  { id: "categories", label: "Categories", icon: Boxes },
+  { id: "coupons", label: "Coupons", icon: Settings2 },
   { id: "customers", label: "Customers", icon: Users },
   { id: "settings", label: "Shipping settings", icon: Settings2 },
 ];
@@ -84,6 +106,8 @@ const emptyProductDraft: ProductDraft = {
   price: "",
   categoryId: "",
 };
+const emptyCategoryDraft: CategoryDraft = { name: "", slug: "", audience: "women" };
+const emptyCouponDraft: CouponDraft = { code: "", discountType: "percentage", value: "", minimum: "" };
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -132,6 +156,10 @@ export function AdminDashboard({ email }: { email: string }) {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [customers, setCustomers] = useState<AdminCustomer[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [categoryDraft, setCategoryDraft] = useState<CategoryDraft>(emptyCategoryDraft);
+  const [couponDraft, setCouponDraft] = useState<CouponDraft>(emptyCouponDraft);
+  const [receiptUrls, setReceiptUrls] = useState<Record<string, string>>({});
   const [shipping, setShipping] = useState<ShippingSettings | null>(null);
   const [shippingFee, setShippingFee] = useState("");
   const [freeShippingThreshold, setFreeShippingThreshold] = useState("");
@@ -145,39 +173,60 @@ export function AdminDashboard({ email }: { email: string }) {
 
   const loadDashboard = useCallback(async () => {
     try {
-      const [reportResult, productResult, orderResult, customerResult, categoryResult, shippingResult] =
-        await Promise.all([
-          requestJson<{ report: Report }>("/api/admin/reports"),
-          requestJson<{ products: AdminProduct[] }>("/api/admin/products?limit=100"),
-          requestJson<{ orders: AdminOrder[] }>("/api/admin/orders?limit=50"),
-          requestJson<{ customers: AdminCustomer[] }>("/api/admin/customers?limit=50"),
-          requestJson<{ categories: Category[] }>("/api/categories"),
-          requestJson<{ shipping: ShippingSettings }>("/api/admin/settings/shipping"),
-        ]);
-      setErrorMessage("");
-      setReport(reportResult.report);
-      setProducts(productResult.products);
-      setOrders(orderResult.orders);
-      setCustomers(customerResult.customers);
-      setCategories(categoryResult.categories);
-      setShipping(shippingResult.shipping);
-      setShippingFee((shippingResult.shipping.shipping_fee_paisa / 100).toFixed(2));
-      setFreeShippingThreshold(
-        shippingResult.shipping.free_shipping_threshold_paisa === null
-          ? ""
-          : (shippingResult.shipping.free_shipping_threshold_paisa / 100).toFixed(2),
-      );
-      setStockInputs((current) => {
-        const next = { ...current };
-        for (const product of productResult.products) {
-          for (const variant of product.product_variants ?? []) {
-            if (next[variant.id] === undefined) {
-              next[variant.id] = String(getInventory(variant)?.quantity_on_hand ?? 0);
+      const results = await Promise.allSettled([
+        requestJson<{ report: Report }>("/api/admin/reports"),
+        requestJson<{ products: AdminProduct[] }>("/api/admin/products?limit=100"),
+        requestJson<{ orders: AdminOrder[] }>("/api/admin/orders?limit=50"),
+        requestJson<{ customers: AdminCustomer[] }>("/api/admin/customers?limit=50"),
+        requestJson<{ categories: Category[] }>("/api/categories"),
+        requestJson<{ shipping: ShippingSettings }>("/api/admin/settings/shipping"),
+        requestJson<{ coupons: Coupon[] }>("/api/admin/coupons"),
+      ]);
+      const errors: string[] = [];
+      const [reportResult, productResult, orderResult, customerResult, categoryResult, shippingResult, couponResult] = results;
+      if (reportResult.status === "fulfilled") setReport(reportResult.value.report);
+      else errors.push(`Overview: ${reportResult.reason instanceof Error ? reportResult.reason.message : "unavailable"}`);
+      if (productResult.status === "fulfilled") {
+        const loadedProducts = productResult.value.products.map((product) => ({
+          ...product,
+          product_variants: product.product_variants ?? [],
+          product_images: product.product_images ?? [],
+        }));
+        setProducts(loadedProducts);
+        setStockInputs((current) => {
+          const next = { ...current };
+          for (const product of loadedProducts) {
+            for (const variant of product.product_variants) {
+              if (next[variant.id] === undefined) {
+                next[variant.id] = String(getInventory(variant)?.quantity_on_hand ?? 0);
+              }
             }
           }
-        }
-        return next;
-      });
+          return next;
+        });
+      } else {
+        errors.push(`Products: ${productResult.reason instanceof Error ? productResult.reason.message : "unavailable"}`);
+      }
+      if (orderResult.status === "fulfilled") setOrders(orderResult.value.orders);
+      else errors.push(`Orders: ${orderResult.reason instanceof Error ? orderResult.reason.message : "unavailable"}`);
+      if (customerResult.status === "fulfilled") setCustomers(customerResult.value.customers);
+      else errors.push(`Customers: ${customerResult.reason instanceof Error ? customerResult.reason.message : "unavailable"}`);
+      if (categoryResult.status === "fulfilled") setCategories(categoryResult.value.categories);
+      else errors.push(`Categories: ${categoryResult.reason instanceof Error ? categoryResult.reason.message : "unavailable"}`);
+      if (shippingResult.status === "fulfilled") {
+        setShipping(shippingResult.value.shipping);
+        setShippingFee((shippingResult.value.shipping.shipping_fee_paisa / 100).toFixed(2));
+        setFreeShippingThreshold(
+          shippingResult.value.shipping.free_shipping_threshold_paisa === null
+            ? ""
+            : (shippingResult.value.shipping.free_shipping_threshold_paisa / 100).toFixed(2),
+        );
+      } else {
+        errors.push(`Shipping settings: ${shippingResult.reason instanceof Error ? shippingResult.reason.message : "unavailable"}`);
+      }
+      if (couponResult.status === "fulfilled") setCoupons(couponResult.value.coupons);
+      else errors.push(`Coupons: ${couponResult.reason instanceof Error ? couponResult.reason.message : "unavailable"}`);
+      setErrorMessage(errors.join(" · "));
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "The admin data could not be loaded.");
     } finally {
@@ -218,6 +267,27 @@ export function AdminDashboard({ email }: { email: string }) {
       });
       setNotice(`Order ${order.order_number} updated.`);
       await loadDashboard();
+    });
+  };
+
+  const changePaymentStatus = (order: AdminOrder, status: typeof paymentStatuses[number]) => {
+    const payment = order.payments?.[0];
+    if (!payment || payment.status === status) return;
+    if (status === "paid" && !window.confirm(`Confirm payment for order ${order.order_number}?`)) return;
+    void withAction(`payment-${payment.id}`, async () => {
+      await requestJson(`/api/admin/payments/${payment.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setNotice(`Payment for ${order.order_number} updated.`);
+      await loadDashboard();
+    });
+  };
+
+  const loadReceipt = (order: AdminOrder) => {
+    void withAction(`receipt-${order.id}`, async () => {
+      const result = await requestJson<{ url: string }>(`/api/orders/${order.id}/bank-transfer-receipt`);
+      setReceiptUrls((current) => ({ ...current, [order.id]: result.url }));
     });
   };
 
@@ -313,6 +383,71 @@ export function AdminDashboard({ email }: { email: string }) {
     });
   };
 
+  const createCategory = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void withAction("create-category", async () => {
+      await requestJson("/api/categories", {
+        method: "POST",
+        body: JSON.stringify({
+          name: categoryDraft.name.trim(),
+          slug: categoryDraft.slug.trim(),
+          audience: categoryDraft.audience,
+          is_active: true,
+        }),
+      });
+      setCategoryDraft(emptyCategoryDraft);
+      setNotice("Category created.");
+      await loadDashboard();
+    });
+  };
+
+  const setCategoryActive = (category: Category, isActive: boolean) => {
+    void withAction(`category-${category.id}`, async () => {
+      await requestJson(`/api/admin/categories/${category.id}`, {
+        method: isActive ? "PATCH" : "DELETE",
+        ...(isActive ? { body: JSON.stringify({ is_active: true }) } : {}),
+      });
+      setNotice(`${category.name} ${isActive ? "restored" : "deactivated"}.`);
+      await loadDashboard();
+    });
+  };
+
+  const createCoupon = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void withAction("create-coupon", async () => {
+      const value = couponDraft.discountType === "percentage"
+        ? Number(couponDraft.value)
+        : toPaisa(couponDraft.value);
+      if (!Number.isSafeInteger(value) || value <= 0 || (couponDraft.discountType === "percentage" && value > 100)) {
+        throw new Error("Enter a percentage from 1–100 or a valid positive fixed discount.");
+      }
+      await requestJson("/api/admin/coupons", {
+        method: "POST",
+        body: JSON.stringify({
+          code: couponDraft.code.trim(),
+          discount_type: couponDraft.discountType,
+          discount_value: value,
+          minimum_subtotal_paisa: couponDraft.minimum.trim() ? toPaisa(couponDraft.minimum) : 0,
+          is_active: true,
+        }),
+      });
+      setCouponDraft(emptyCouponDraft);
+      setNotice("Coupon created and activated.");
+      await loadDashboard();
+    });
+  };
+
+  const setCouponActive = (coupon: Coupon, isActive: boolean) => {
+    void withAction(`coupon-${coupon.id}`, async () => {
+      await requestJson(`/api/admin/coupons/${coupon.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: isActive }),
+      });
+      setNotice(`${coupon.code} ${isActive ? "activated" : "deactivated"}.`);
+      await loadDashboard();
+    });
+  };
+
   const signOut = async () => {
     await withAction("sign-out", async () => {
       await requestJson("/api/auth/logout", { method: "POST" });
@@ -333,6 +468,24 @@ export function AdminDashboard({ email }: { email: string }) {
         [field]: value,
       },
     }));
+  };
+
+  const uploadProductImage = async (product: AdminProduct, file: File | undefined) => {
+    if (!file) return;
+    await withAction(`image-${product.id}`, async () => {
+      const form = new FormData();
+      form.append("image", file);
+      form.append("altText", product.name);
+      form.append("isPrimary", String(product.product_images.length === 0));
+      const response = await fetch(`/api/admin/products/${product.id}/images`, {
+        method: "POST",
+        body: form,
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error ?? "The product image could not be uploaded.");
+      setNotice(`Image uploaded for ${product.name}.`);
+      await loadDashboard();
+    });
   };
 
   const currentSection = sections.find((item) => item.id === section);
@@ -388,7 +541,7 @@ export function AdminDashboard({ email }: { email: string }) {
       </div>
 
       <aside className="admin-preview-note">
-        The public storefront still uses its mock catalogue and local cart. Supabase products and checkout are not connected to it yet.
+        Upload products, sizes and images here. Active products are delivered by the Supabase catalogue; keep at least one variant and stock before publishing.
       </aside>
 
       {loading ? (
@@ -416,7 +569,7 @@ export function AdminDashboard({ email }: { email: string }) {
                   <div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent orders</h2></div>
                   <button className="text-button" onClick={() => setSection("orders")} type="button">View all orders</button>
                 </div>
-                <OrderTable orders={orders.slice(0, 6)} onStatusChange={changeOrderStatus} busyAction={busyAction} />
+                <OrderTable orders={orders.slice(0, 6)} onStatusChange={changeOrderStatus} onPaymentStatusChange={changePaymentStatus} onReceiptRequest={loadReceipt} receiptUrls={receiptUrls} busyAction={busyAction} />
                 {!orders.length && <p className="admin-empty">No orders have been placed yet.</p>}
               </div>
             </section>
@@ -428,7 +581,7 @@ export function AdminDashboard({ email }: { email: string }) {
                 <div><span className="eyebrow">FULFILMENT</span><h2>Orders</h2></div>
                 <span className="admin-count">{orders.length} recent</span>
               </div>
-              <OrderTable orders={orders} onStatusChange={changeOrderStatus} busyAction={busyAction} />
+              <OrderTable orders={orders} onStatusChange={changeOrderStatus} onPaymentStatusChange={changePaymentStatus} onReceiptRequest={loadReceipt} receiptUrls={receiptUrls} busyAction={busyAction} />
               {!orders.length && <p className="admin-empty">Orders will appear here after the Supabase checkout is connected.</p>}
             </section>
           )}
@@ -494,6 +647,30 @@ export function AdminDashboard({ email }: { email: string }) {
                         </select>
                       </label>
                     </div>
+                    <div className="admin-product-images">
+                      <div className="admin-product-images__gallery">
+                        {product.product_images.map((image) => (
+                          <div className="admin-product-images__thumb" key={image.id}>
+                            <Image alt={image.alt_text || product.name} fill sizes="64px" src={image.url} />
+                            {image.is_primary && <span>Cover</span>}
+                          </div>
+                        ))}
+                        {!product.product_images.length && <span className="admin-product-images__count">No product image uploaded</span>}
+                      </div>
+                      <label className="admin-upload-button">
+                        Upload suite image
+                        <input
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={busyAction === `image-${product.id}`}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            void uploadProductImage(product, file);
+                            event.target.value = "";
+                          }}
+                          type="file"
+                        />
+                      </label>
+                    </div>
                     {product.product_variants.length > 0 ? (
                       <div className="admin-variant-list">
                         {product.product_variants.map((variant) => {
@@ -550,7 +727,64 @@ export function AdminDashboard({ email }: { email: string }) {
                     </details>
                   </article>
                 ))}
-                {!products.length && <p className="admin-empty admin-panel">No products yet. Create your first draft above.</p>}
+                {!products.length && (
+                  <p className="admin-empty admin-panel">
+                    {errorMessage.includes("Products:")
+                      ? "Saved products could not be loaded. Review the error above and check the admin role / database connection."
+                      : "No products yet. Create your first draft above."}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
+          {section === "categories" && (
+            <section aria-label="Product categories" className="admin-content">
+              <div className="admin-panel">
+                <div className="admin-panel__heading">
+                  <div><span className="eyebrow">COLLECTION STRUCTURE</span><h2>Create a category</h2></div>
+                </div>
+                <form className="admin-form-grid" onSubmit={createCategory}>
+                  <label>Category name<input maxLength={120} onChange={(event) => setCategoryDraft({ ...categoryDraft, name: event.target.value })} required value={categoryDraft.name} /></label>
+                  <label>URL slug<input maxLength={120} onChange={(event) => setCategoryDraft({ ...categoryDraft, slug: event.target.value })} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="e.g. eid-formals" required value={categoryDraft.slug} /></label>
+                  <label>Audience<select onChange={(event) => setCategoryDraft({ ...categoryDraft, audience: event.target.value as CategoryDraft["audience"] })} value={categoryDraft.audience}><option value="men">Men</option><option value="women">Women</option><option value="kids">Kids</option></select></label>
+                  <div className="admin-form-grid__wide"><button className="admin-primary-button" disabled={busyAction === "create-category"} type="submit">{busyAction === "create-category" ? "Saving…" : "Create category"}</button></div>
+                </form>
+              </div>
+              <div className="admin-panel admin-category-list">
+                <div className="admin-panel__heading"><div><span className="eyebrow">ACTIVE COLLECTIONS</span><h2>Categories</h2></div><span className="admin-count">{categories.length} active</span></div>
+                {categories.map((category) => (
+                  <div className="admin-category-row" key={category.id}>
+                    <span><strong>{category.name}</strong><small>{category.audience}</small></span>
+                    <button className="admin-small-button" disabled={busyAction === `category-${category.id}`} onClick={() => setCategoryActive(category, false)} type="button">Deactivate</button>
+                  </div>
+                ))}
+                {!categories.length && <p className="admin-empty">Create the first category above.</p>}
+              </div>
+            </section>
+          )}
+
+          {section === "coupons" && (
+            <section aria-label="Coupons" className="admin-content">
+              <div className="admin-panel">
+                <div className="admin-panel__heading"><div><span className="eyebrow">PROMOTIONS</span><h2>Create a coupon</h2></div></div>
+                <form className="admin-form-grid" onSubmit={createCoupon}>
+                  <label>Coupon code<input maxLength={64} onChange={(event) => setCouponDraft({ ...couponDraft, code: event.target.value.toUpperCase() })} required value={couponDraft.code} /></label>
+                  <label>Discount type<select onChange={(event) => setCouponDraft({ ...couponDraft, discountType: event.target.value as CouponDraft["discountType"] })} value={couponDraft.discountType}><option value="percentage">Percentage</option><option value="fixed">Fixed PKR amount</option></select></label>
+                  <label>{couponDraft.discountType === "percentage" ? "Percent off" : "Discount (Rs.)"}<input min="0.01" max={couponDraft.discountType === "percentage" ? "100" : undefined} onChange={(event) => setCouponDraft({ ...couponDraft, value: event.target.value })} required step={couponDraft.discountType === "percentage" ? "1" : "0.01"} type="number" value={couponDraft.value} /></label>
+                  <label>Minimum subtotal (Rs.)<input min="0" onChange={(event) => setCouponDraft({ ...couponDraft, minimum: event.target.value })} step="0.01" type="number" value={couponDraft.minimum} /></label>
+                  <div className="admin-form-grid__wide"><button className="admin-primary-button" disabled={busyAction === "create-coupon"} type="submit">{busyAction === "create-coupon" ? "Saving…" : "Create coupon"}</button></div>
+                </form>
+              </div>
+              <div className="admin-panel admin-category-list">
+                <div className="admin-panel__heading"><div><span className="eyebrow">OFFER CONTROL</span><h2>Coupons</h2></div><span className="admin-count">{coupons.length} total</span></div>
+                {coupons.map((coupon) => (
+                  <div className="admin-category-row" key={coupon.id}>
+                    <span><strong>{coupon.code} · {coupon.discount_type === "percentage" ? `${coupon.discount_value}%` : formatPaisa(coupon.discount_value)}</strong><small>{coupon.usage_count} used{coupon.usage_limit ? ` of ${coupon.usage_limit}` : ""} · {coupon.is_active ? "Active" : "Inactive"}</small></span>
+                    <button className="admin-small-button" disabled={busyAction === `coupon-${coupon.id}`} onClick={() => setCouponActive(coupon, !coupon.is_active)} type="button">{coupon.is_active ? "Deactivate" : "Activate"}</button>
+                  </div>
+                ))}
+                {!coupons.length && <p className="admin-empty">No coupons created yet.</p>}
               </div>
             </section>
           )}
@@ -599,8 +833,18 @@ export function AdminDashboard({ email }: { email: string }) {
                 </button>
               </form>
               <p className="admin-muted admin-settings-note">
-                The customer-facing preview still uses mock settings until the storefront checkout is connected to Supabase.
+                Payment methods available to customers: Cash on delivery, Meezan Bank transfer and JazzCash.
               </p>
+              <div className="admin-payment-details">
+                <article>
+                  <span>Meezan Bank</span>
+                  <strong>3202 01165740464</strong>
+                </article>
+                <article>
+                  <span>JazzCash</span>
+                  <strong>03245388323</strong>
+                </article>
+              </div>
             </section>
           )}
         </>
@@ -612,23 +856,60 @@ export function AdminDashboard({ email }: { email: string }) {
 function OrderTable({
   orders,
   onStatusChange,
+  onPaymentStatusChange,
+  onReceiptRequest,
+  receiptUrls,
   busyAction,
 }: {
   orders: AdminOrder[];
   onStatusChange: (order: AdminOrder, status: OrderStatus) => void;
+  onPaymentStatusChange: (order: AdminOrder, status: typeof paymentStatuses[number]) => void;
+  onReceiptRequest: (order: AdminOrder) => void;
+  receiptUrls: Record<string, string>;
   busyAction: string;
 }) {
   return (
     <div className="admin-table-wrap">
       <table className="admin-table">
-        <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Payment</th><th>Placed</th><th>Status</th></tr></thead>
+        <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Payment</th><th>Placed</th><th>Fulfilment</th></tr></thead>
         <tbody>
           {orders.map((order) => (
             <tr key={order.id}>
-              <td><strong>{order.order_number}</strong></td>
+              <td>
+                <strong>{order.order_number}</strong>
+                <details className="admin-order-details">
+                  <summary>Order details</summary>
+                  <div>
+                    {order.order_items?.map((item) => (
+                      <p key={`${item.sku}-${item.size}`}>{item.product_name} · {item.size}{item.colour ? ` · ${item.colour}` : ""} × {item.quantity}</p>
+                    ))}
+                    <p>{order.shipping_address?.address_line}, {order.shipping_address?.area}, {order.shipping_address?.city}, {order.shipping_address?.province}</p>
+                  </div>
+                </details>
+              </td>
               <td>{order.customer_name}<small>{order.customer_email}</small></td>
               <td>{formatPaisa(order.total_paisa)}</td>
-              <td>{titleCase(order.payment_method)}</td>
+              <td>
+                {titleCase(order.payment_method)}
+                {order.payments?.[0] && (
+                  <>
+                    <small>Payment: {titleCase(order.payments[0].status)}</small>
+                    <select
+                      aria-label={`Update payment for order ${order.order_number}`}
+                      disabled={busyAction === `payment-${order.payments[0].id}`}
+                      onChange={(event) => onPaymentStatusChange(order, event.target.value as typeof paymentStatuses[number])}
+                      value={order.payments[0].status}
+                    >
+                      {paymentStatuses.map((status) => <option key={status} value={status}>{titleCase(status)}</option>)}
+                    </select>
+                    {order.payments[0].receipt_path && (
+                      receiptUrls[order.id]
+                        ? <a href={receiptUrls[order.id]} rel="noreferrer" target="_blank">Open receipt</a>
+                        : <button className="text-button" disabled={busyAction === `receipt-${order.id}`} onClick={() => onReceiptRequest(order)} type="button">View receipt</button>
+                    )}
+                  </>
+                )}
+              </td>
               <td>{formatDate(order.created_at)}</td>
               <td>
                 <select

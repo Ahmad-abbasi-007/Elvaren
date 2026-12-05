@@ -1,4 +1,5 @@
 import { apiErrorResponse, readJson, requireAdmin } from "@/lib/api";
+import { withPublicImageUrl } from "@/lib/product-media";
 import { productCreateSchema } from "@/lib/schemas";
 
 export async function GET(request: Request) {
@@ -13,7 +14,14 @@ export async function GET(request: Request) {
       .order("created_at", { ascending: false })
       .range(page * limit, page * limit + limit - 1);
     if (error) throw error;
-    return Response.json({ products: data, total: count ?? 0, page, limit });
+    const products = (data ?? []).map((product) => ({
+      ...product,
+      product_variants: product.product_variants ?? [],
+      product_images: [...(product.product_images ?? [])]
+        .sort((left, right) => Number(right.is_primary) - Number(left.is_primary) || left.sort_order - right.sort_order)
+        .map((image) => withPublicImageUrl(supabase, image)),
+    }));
+    return Response.json({ products, total: count ?? 0, page, limit });
   } catch (error) {
     return apiErrorResponse(error);
   }

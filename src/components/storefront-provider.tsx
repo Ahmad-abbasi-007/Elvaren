@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -20,12 +21,26 @@ import {
   type ProductVariant,
 } from "@/data/products";
 import { formatPrice } from "@/lib/format-price";
+import { fetchCatalog } from "@/lib/catalog";
 import { storeConfig } from "@/data/store-config";
 import { createContext, useContext } from "react";
 
 type PanelName = "bag" | "wishlist" | "search" | "account" | "mobile" | null;
 type AccountMode = "login" | "register" | "reset";
 type CartLine = { id: string; productId: string; variantId: string; quantity: number };
+type BackendCartItem = {
+  variant_id: string;
+  product_id: string;
+  product_slug: string;
+  sku: string;
+  product_name: string;
+  size: string;
+  colour: string;
+  unit_price_paisa: number;
+  quantity: number;
+  in_stock: boolean;
+  image_url: string | null;
+};
 type StorefrontContextValue = {
   bag: CartLine[];
   bagCount: number;
@@ -39,6 +54,11 @@ type StorefrontContextValue = {
   removeFromBag: (lineId: string) => void;
   toggleWishlist: (productId: string) => void;
   storageError: string;
+  backendCart: BackendCartItem[];
+  cartError: string;
+  refreshBackendCart: () => Promise<void>;
+  updateBackendCartQuantity: (variantId: string, quantity: number) => Promise<void>;
+  mergeGuestWishlist: () => Promise<void>;
 };
 
 const mobileLinks: { label: string; href: string; filter?: AudienceFilter }[] = [
@@ -100,10 +120,7 @@ function parseStoreSnapshot(raw: string | null): StoreSnapshot {
   const value = parsed as { bag?: unknown; wishlist?: unknown };
   const bag = Array.isArray(value.bag) ? value.bag.filter(isCartLine) : [];
   const wishlist = Array.isArray(value.wishlist)
-    ? value.wishlist.filter(
-        (id): id is string =>
-          typeof id === "string" && products.some((item) => item.id === id),
-      )
+    ? value.wishlist.filter((id): id is string => typeof id === "string")
     : [];
   return { bag, wishlist: [...new Set(wishlist)], storageError: "" };
 }
@@ -181,9 +198,36 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
   const { bag, wishlist, storageError } = storedState;
   const [audienceFilter, setAudienceFilter] = useState<AudienceFilter>("All");
   const [panel, setPanel] = useState<PanelName>(null);
-  const bagCount = bag.reduce((total, line) => total + line.quantity, 0);
+  const [backendCart, setBackendCart] = useState<BackendCartItem[]>([]);
+  const [cartError, setCartError] = useState("");
+  const bagCount =
+    bag.reduce((total, line) => total + line.quantity, 0) +
+    backendCart.reduce((total, item) => total + item.quantity, 0);
 
-  const addToBag = (product: Product, variant: ProductVariant, quantity = 1) => {
+  const refreshBackendCart = useCallback(async () => {
+    try {
+      const response = await fetch("/api/cart", { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Your bag could not be refreshed.");
+      if (!Array.isArray(result.items)) throw new Error("The bag response is invalid.");
+      setBackendCart(result.items);
+      setCartError("");
+    } catch (error) {
+      setCartError(error instanceof Error ? error.message : "Your bag could not be refreshed.");
+      throw error;
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshBackendCart().catch((error: unknown) => {
+        console.error("Could not load the ELVAREN server cart.", error);
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshBackendCart]);
+
+  const addToBag = useCallback((product: Product, variant: ProductVariant, quantity = 1) => {
     const currentVariant = product.variants.find((item) => item.id === variant.id);
     if (
       !currentVariant ||
@@ -192,6 +236,22 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
       quantity < 1
     ) {
       return false;
+    }
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(currentVariant.id)) {
+      void (async () => {
+        const response = await fetch("/api/cart", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ variantId: currentVariant.id, quantity }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error ?? "This piece could not be added.");
+        await refreshBackendCart();
+        setPanel("bag");
+      })().catch((error: unknown) => {
+        setCartError(error instanceof Error ? error.message : "This piece could not be added.");
+      });
+      return true;
     }
     const lineId = `${product.id}:${currentVariant.id}`;
     updateStoreSnapshot((currentState) => {
@@ -221,7 +281,7 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
     });
     setPanel("bag");
     return true;
-  };
+  }, [refreshBackendCart, setPanel]);
 
   const updateBagQuantity = (lineId: string, quantity: number) => {
     updateStoreSnapshot((currentState) => ({
@@ -247,13 +307,62 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
   };
 
   const toggleWishlist = (productId: string) => {
+    const removing = getStoreSnapshot().wishlist.includes(productId);
     updateStoreSnapshot((current) => ({
       ...current,
-      wishlist: current.wishlist.includes(productId)
+      wishlist: removing
         ? current.wishlist.filter((id) => id !== productId)
         : [...current.wishlist, productId],
     }));
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) {
+      void fetch("/api/wishlist", {
+        method: removing ? "DELETE" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId }),
+      }).then(async (response) => {
+        if (response.status === 401) return;
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error ?? "Wishlist could not be updated.");
+      }).catch((error: unknown) => {
+        setCartError(error instanceof Error ? error.message : "Wishlist could not be updated.");
+      });
+    }
   };
+
+  const mergeGuestWishlist = useCallback(async () => {
+    const localWishlist = getStoreSnapshot().wishlist;
+    for (const productId of localWishlist) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(productId)) continue;
+      const response = await fetch("/api/wishlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId }),
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error ?? "Your saved pieces could not be merged.");
+      }
+    }
+    const response = await fetch("/api/wishlist", { cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? "Your saved pieces could not be loaded.");
+    const savedIds = (result.items ?? []).map((item: { product_id: string }) => item.product_id);
+    updateStoreSnapshot((current) => ({
+      ...current,
+      wishlist: [...new Set([...current.wishlist, ...savedIds])],
+    }));
+  }, []);
+
+  const updateBackendCartQuantity = useCallback(async (variantId: string, quantity: number) => {
+    const response = await fetch("/api/cart", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variantId, quantity }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? "The bag could not be updated.");
+    await refreshBackendCart();
+  }, [refreshBackendCart]);
 
   const contextValue = useMemo(
     () => ({
@@ -269,8 +378,13 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
       removeFromBag,
       toggleWishlist,
       storageError,
+      backendCart,
+      cartError,
+      refreshBackendCart,
+      updateBackendCartQuantity,
+      mergeGuestWishlist,
     }),
-    [bag, bagCount, wishlist, audienceFilter, panel, storageError],
+    [bag, bagCount, wishlist, audienceFilter, panel, storageError, backendCart, cartError, refreshBackendCart, updateBackendCartQuantity, mergeGuestWishlist, addToBag],
   );
 
   return (
@@ -285,6 +399,11 @@ function StorePanel() {
   const {
     bag,
     wishlist,
+    backendCart,
+    cartError,
+    mergeGuestWishlist,
+    refreshBackendCart,
+    updateBackendCartQuantity,
     setAudienceFilter,
     panel,
     setPanel,
@@ -309,6 +428,30 @@ function StorePanel() {
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error">("success");
   const [showPassword, setShowPassword] = useState(false);
+  const [catalogueProducts, setCatalogueProducts] = useState<Product[]>(products);
+  const [panelError, setPanelError] = useState("");
+  const [customerOrders, setCustomerOrders] = useState<Array<{
+    id: string;
+    order_number: string;
+    status: string;
+    payment_method: string;
+    total_paisa: number;
+    created_at: string;
+  }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchCatalog()
+      .then((items) => {
+        if (active) setCatalogueProducts(items);
+      })
+      .catch((error: unknown) => {
+        console.error("Could not load live products for the storefront panel.", error);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!panel) return;
@@ -342,6 +485,18 @@ function StorePanel() {
           fullName: result.profile.full_name,
           isAdmin: result.isAdmin === true,
         });
+        void mergeGuestWishlist().catch((error: unknown) => {
+          setMessageType("error");
+          setMessage(error instanceof Error ? error.message : "Saved pieces could not be synchronized.");
+        });
+        fetch("/api/orders")
+          .then((ordersResponse) => ordersResponse.json().then((ordersResult) => ({ ordersResponse, ordersResult })))
+          .then(({ ordersResponse, ordersResult }) => {
+            if (active && ordersResponse.ok) {
+              setCustomerOrders(ordersResult.orders ?? []);
+            }
+          })
+          .catch(() => undefined);
       })
       .catch(() => {
         if (active) {
@@ -352,28 +507,28 @@ function StorePanel() {
     return () => {
       active = false;
     };
-  }, [panel]);
+  }, [panel, mergeGuestWishlist]);
 
   const matchingProducts = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return normalizedQuery
-      ? products.filter((product) =>
+      ? catalogueProducts.filter((product) =>
           `${product.name} ${product.audience} ${product.category}`
             .toLowerCase()
             .includes(normalizedQuery),
         )
-      : products.slice(0, 4);
-  }, [query]);
+      : catalogueProducts.slice(0, 4);
+  }, [query, catalogueProducts]);
 
   const visibleBag = bag.flatMap((line) => {
     const product = products.find((item) => item.id === line.productId);
     const variant = product?.variants.find((item) => item.id === line.variantId);
     return product && variant ? [{ ...line, product, variant }] : [];
   });
-  const wishedProducts = products.filter((product) => wishlist.includes(product.id));
+  const wishedProducts = catalogueProducts.filter((product) => wishlist.includes(product.id));
   const subtotal = visibleBag.reduce(
     (total, line) => total + line.product.price * line.quantity,
-    0,
+    backendCart.reduce((total, item) => total + item.unit_price_paisa * item.quantity, 0) / 100,
   );
   const shippingEstimate =
     subtotal >= storeConfig.freeShippingThreshold ? 0 : storeConfig.shippingFee;
@@ -433,6 +588,7 @@ function StorePanel() {
           isAdmin: result.isAdmin === true,
         });
         setPassword("");
+        await Promise.all([refreshBackendCart(), mergeGuestWishlist()]);
       }
       if (accountMode === "register") {
         setAccountMode("login");
@@ -564,7 +720,7 @@ function StorePanel() {
 
         {panel === "bag" && (
           <div className="store-panel__content">
-            {visibleBag.length ? (
+            {visibleBag.length || backendCart.length ? (
               <>
                 <div className="panel-product-list">
                   {visibleBag.map(({ id, product, variant, quantity }) => (
@@ -610,6 +766,50 @@ function StorePanel() {
                       </button>
                     </div>
                   ))}
+                  {backendCart.map((item) => (
+                    <div className="panel-product" key={item.variant_id}>
+                      <div className="panel-product__image">
+                        <Image
+                          src={item.image_url ?? "/elvaren-logo.png"}
+                          alt={item.product_name}
+                          fill
+                          sizes="88px"
+                          unoptimized={Boolean(item.image_url)}
+                        />
+                      </div>
+                      <div className="panel-product__details">
+                        <strong><Link href={`/products/${item.product_slug}`}>{item.product_name}</Link></strong>
+                        <span>Size {item.size}{item.colour ? ` · ${item.colour}` : ""}</span>
+                        <span>{formatPrice((item.unit_price_paisa * item.quantity) / 100)}</span>
+                        <div className="cart-quantity">
+                          <button
+                            aria-label={`Decrease ${item.product_name} quantity`}
+                            disabled={item.quantity <= 1}
+                            onClick={() => void updateBackendCartQuantity(item.variant_id, item.quantity - 1).catch((error: unknown) => setPanelError(error instanceof Error ? error.message : "The bag could not be updated."))}
+                            type="button"
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <span aria-live="polite">{item.quantity}</span>
+                          <button
+                            aria-label={`Increase ${item.product_name} quantity`}
+                            disabled={!item.in_stock}
+                            onClick={() => void updateBackendCartQuantity(item.variant_id, item.quantity + 1).catch((error: unknown) => setPanelError(error instanceof Error ? error.message : "The bag could not be updated."))}
+                            type="button"
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </div>
+                      </div>
+                      <button
+                        className="text-button"
+                        onClick={() => void updateBackendCartQuantity(item.variant_id, 0).catch((error: unknown) => setPanelError(error instanceof Error ? error.message : "The item could not be removed."))}
+                        type="button"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
                 </div>
                 <div className="bag-total">
                   <span>Subtotal</span>
@@ -640,12 +840,13 @@ function StorePanel() {
                   <span>Estimated total</span>
                   <strong>{formatPrice(subtotal + shippingEstimate)}</strong>
                 </div>
-                <button className="button button--dark button--full" disabled type="button">
-                  Checkout unavailable
-                </button>
+                <Link className="button button--dark button--full" href="/checkout" onClick={closePanel}>
+                  Continue to checkout <ArrowRight size={15} />
+                </Link>
                 <p className="panel-caption">
-                  This is a local preview. No order or payment will be submitted.
+                  Secure checkout · Payment options are shown when you place your order.
                 </p>
+                {(cartError || panelError) && <p className="form-message" role="alert">{panelError || cartError}</p>}
               </>
             ) : (
               <div className="empty-state">
@@ -730,6 +931,31 @@ function StorePanel() {
                     Open admin dashboard <ArrowRight size={15} />
                   </Link>
                 )}
+                <Link className="admin-outline-button" href="/account" onClick={closePanel}>
+                  Customer dashboard <ArrowRight size={14} />
+                </Link>
+                <div className="customer-orders">
+                  <div className="customer-orders__heading">
+                    <span className="eyebrow">CUSTOMER DASHBOARD</span>
+                    <strong>My orders</strong>
+                  </div>
+                  {customerOrders.length ? (
+                    customerOrders.map((order) => (
+                      <article className="customer-order" key={order.id}>
+                        <div>
+                          <strong>{order.order_number}</strong>
+                          <span>{new Date(order.created_at).toLocaleDateString("en-PK")}</span>
+                        </div>
+                        <div>
+                          <span>{order.status.replaceAll("_", " ")}</span>
+                          <strong>{formatPrice(order.total_paisa / 100)}</strong>
+                        </div>
+                      </article>
+                    ))
+                  ) : (
+                    <p className="panel-caption">You have not placed any orders yet.</p>
+                  )}
+                </div>
                 <button
                   className="button button--dark button--full"
                   onClick={logoutFromAccount}

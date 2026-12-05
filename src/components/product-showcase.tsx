@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUp } from "lucide-react";
 import { CollectionLink } from "@/components/collection-link";
 import { ProductCard } from "@/components/product-card";
 import { SectionHeading } from "@/components/section-heading";
 import { useStorefront } from "@/components/storefront-provider";
-import { products, type AudienceFilter } from "@/data/products";
+import { products, type AudienceFilter, type Product } from "@/data/products";
+import { fetchCatalog } from "@/lib/catalog";
 
 const filters: { label: string; value: AudienceFilter }[] = [
   { label: "All", value: "All" },
@@ -20,12 +21,39 @@ const initialProductCount = 12;
 export function ProductShowcase() {
   const { audienceFilter, setAudienceFilter } = useStorefront();
   const [expanded, setExpanded] = useState(false);
+  const [catalogue, setCatalogue] = useState<Product[]>([]);
+  const [catalogueLoading, setCatalogueLoading] = useState(true);
+  const [catalogueError, setCatalogueError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetchCatalog()
+      .then((liveProducts) => {
+        if (active) {
+          setCatalogue(liveProducts.length ? liveProducts : []);
+          setCatalogueError("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setCatalogue(products);
+          setCatalogueError(error instanceof Error ? error.message : "The live collection could not be loaded.");
+        }
+      })
+      .finally(() => {
+        if (active) setCatalogueLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filteredProducts = useMemo(
     () =>
       audienceFilter === "All"
-        ? products
-        : products.filter((product) => product.audience === audienceFilter),
-    [audienceFilter],
+        ? catalogue
+        : catalogue.filter((product) => product.audience === audienceFilter),
+    [audienceFilter, catalogue],
   );
   const visibleProducts =
     audienceFilter === "All" && !expanded
@@ -49,6 +77,7 @@ export function ProductShowcase() {
           Shop the edit <ArrowRight size={15} strokeWidth={1.4} />
         </CollectionLink>
       </div>
+      {catalogueError && <p className="catalog-inline-error" role="alert">{catalogueError}</p>}
       <div aria-label="Filter products by audience" className="product-filter-tabs" role="group">
         {filters.map((filter) => (
           <button
@@ -66,9 +95,13 @@ export function ProductShowcase() {
         ))}
       </div>
       <div className="product-grid">
+        {catalogueLoading && <p className="catalog-inline-state" role="status">Loading the latest pieces…</p>}
         {visibleProducts.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}
+        {!catalogueLoading && !catalogueError && !catalogue.length && (
+          <p className="admin-empty">No published pieces yet. Please check back soon.</p>
+        )}
       </div>
       {audienceFilter === "All" && filteredProducts.length > initialProductCount && (
         <div className="product-grid-expand">

@@ -20,10 +20,10 @@ Fill in the Supabase project URL and anon/publishable key in `.env.local`. The s
 ## Supabase setup
 
 1. Create a Supabase project and copy its project URL and anon/publishable key into `.env.local`.
-2. In the Supabase SQL Editor, run [`supabase/migrations/20261201000000_storefront.sql`](./supabase/migrations/20261201000000_storefront.sql) once. It creates the schema, indexes, seed Men/Women/Kids categories, RLS policies, transactional RPCs and the three Storage buckets.
+2. In the Supabase SQL Editor, run [`supabase/migrations/20261201000000_storefront.sql`](./supabase/migrations/20261201000000_storefront.sql), then [`supabase/migrations/20261205100000_admin_bootstrap.sql`](./supabase/migrations/20261205100000_admin_bootstrap.sql). The first migration creates the schema, indexes, seed Men/Women/Kids categories, RLS policies, transactional RPCs and Storage buckets. The second safely grants the verified `syedsanaullahshah546@gmail.com` account the admin role.
 3. In **Authentication → URL Configuration**, set the Site URL to `http://localhost:3000` for local work and add `http://localhost:3000/api/auth/callback` to the redirect allow list. Set `NEXT_PUBLIC_SITE_URL` and the production redirect allow list before deployment.
 4. Configure Supabase Auth email delivery and confirmation templates for production. Registration confirms email; password reset returns through `/auth/callback`.
-5. Register and confirm `syedsanaullahshah546@gmail.com`, then promote that account from the SQL Editor:
+5. Register and confirm `syedsanaullahshah546@gmail.com`. The admin bootstrap migration promotes the verified account; if the address already existed when you applied it, the migration promotes it directly. The manual SQL below can also be used to repair/re-check the role:
 
    ```sql
    insert into public.user_roles (user_id, role)
@@ -62,7 +62,7 @@ Product image uploads use the public `product-images` or `product-galleries` buc
 
 COD and manual bank transfer order creation are available. COD remains unpaid until an administrator records collection. Bank transfer becomes `awaiting_verification` only after a customer receipt is attached and is marked paid by an administrator. The JazzCash, Easypaisa and card adapters are explicit setup placeholders: checkout returns `503` until an official merchant integration is implemented and tested. Their webhook route does not change payment state until a provider adapter verifies its official signature and event; no live gateway integration or card data storage is included.
 
-The homepage and `/shop`, `/men`, `/women`, `/kids` and `/products/[slug]` routes use structured mock product data. The local bag and wishlist persist in browser storage; checkout is intentionally disabled, and these shopping routes are not connected to Supabase. Supabase catalog/cart/order APIs remain an independent backend foundation for a later integration; there are no seeded live products or live payment credentials.
+The homepage and collection pages read published products from `/api/products`, and product details read `/api/products/:slug`. If Supabase is unavailable they retain the existing sample edit as a clearly surfaced preview fallback. Live product additions use the server cart (including guest-cart cookies and cart merging after sign-in); sample preview items remain local and cannot be submitted as live orders. Customer account pages use the existing profile, address, order and receipt APIs. `/checkout` submits COD or manual transfer orders with a UUID idempotency key; totals, inventory and coupons are recalculated by the database. Manual transfer destinations are shown during checkout and after an order is placed.
 
 ## Validation
 

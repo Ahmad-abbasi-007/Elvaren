@@ -14,7 +14,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
       .maybeSingle();
     if (error) throw error;
     if (!data) throw new ApiError("Order not found.", 404);
-    return Response.json({ order: data });
+    const order = {
+      ...data,
+      payments: Array.isArray(data.payments) ? data.payments : data.payments ? [data.payments] : [],
+    };
+    return Response.json({ order });
   } catch (error) {
     return apiErrorResponse(error);
   }

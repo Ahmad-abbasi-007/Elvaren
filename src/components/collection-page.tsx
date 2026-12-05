@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Search } from "lucide-react";
 import { ProductCard } from "@/components/product-card";
 import {
@@ -11,6 +11,7 @@ import {
   type ProductCategory,
   type ProductCollection,
 } from "@/data/products";
+import { fetchCatalog } from "@/lib/catalog";
 
 type SortOrder = "featured" | "price-low" | "price-high" | "name";
 
@@ -49,6 +50,9 @@ function uniqueValues<T extends string>(items: Product[], pick: (product: Produc
 }
 
 export function CollectionPage({ audience }: { audience: AudienceFilter }) {
+  const [catalogueProducts, setCatalogueProducts] = useState<Product[]>([]);
+  const [loadedAudience, setLoadedAudience] = useState<AudienceFilter | null>(null);
+  const [catalogueError, setCatalogueError] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ProductCategory | "">("");
   const [collection, setCollection] = useState<ProductCollection | "">("");
@@ -59,9 +63,32 @@ export function CollectionPage({ audience }: { audience: AudienceFilter }) {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortOrder, setSortOrder] = useState<SortOrder>("featured");
 
+  useEffect(() => {
+    let active = true;
+    fetchCatalog(audience)
+      .then((items) => {
+        if (active) {
+          setCatalogueProducts(items);
+          setCatalogueError("");
+          setLoadedAudience(audience);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setCatalogueProducts(products.filter((product) => audience === "All" || product.audience === audience));
+          setCatalogueError(error instanceof Error ? error.message : "The live collection could not be loaded.");
+          setLoadedAudience(audience);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [audience]);
+  const catalogueLoading = loadedAudience !== audience;
+
   const collectionProducts = useMemo(
-    () => products.filter((product) => audience === "All" || product.audience === audience),
-    [audience],
+    () => catalogueProducts,
+    [catalogueProducts],
   );
   const categories = uniqueValues(collectionProducts, (product) => product.category);
   const collections = uniqueValues(collectionProducts, (product) => product.collection);
@@ -250,7 +277,16 @@ export function CollectionPage({ audience }: { audience: AudienceFilter }) {
                 </select>
               </label>
             </div>
-            {filteredProducts.length ? (
+            {catalogueError && <p className="catalog-inline-error" role="alert">{catalogueError} Showing the preview edit.</p>}
+            {catalogueLoading ? (
+              <p className="catalog-inline-state" role="status">Loading the collection…</p>
+            ) : !collectionProducts.length ? (
+              <div className="catalog-empty-state">
+                <span className="eyebrow">THE NEXT EDIT IS IN THE MAKING</span>
+                <h2>New pieces are coming soon.</h2>
+                <p>Our next collection will be available here shortly.</p>
+              </div>
+            ) : filteredProducts.length ? (
               <div className="product-grid">
                 {filteredProducts.map((product) => (
                   <ProductCard key={product.id} product={product} />
