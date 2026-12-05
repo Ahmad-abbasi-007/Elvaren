@@ -36,7 +36,7 @@ Fill in the Supabase project URL and anon/publishable key in `.env.local`. The s
 
    The dashboard is available at `/admin`. Its page and API routes verify the database role on the server; customer registration cannot assign itself admin. Never store an administrator password in source code.
 6. Configure shipping in `public.store_settings`. Defaults are Rs. 250 delivery and free delivery from Rs. 25,000. Monetary database/API values are integer paisa (for example Rs. 250 = `25000`); use `formatPaisa` from `src/lib/format-price.ts` for backend amounts and `formatPrice` for the existing rupee-denominated mock catalog.
-7. Add active products, variants and starting inventory through the admin endpoints or a trusted Supabase admin workflow. Public catalog APIs only return active products.
+7. In `/admin`, create a product (saved as a draft), upload at least one product image, add a size/colour variant, save positive stock, and publish it. Publishing requires an active category, an image, and at least one active variant with available stock. Drafts remain visible in the admin product list but are intentionally hidden from customers; the public catalog only returns active products. If `/admin` says access is not enabled, confirm the admin email and apply the admin bootstrap migration above.
 
 Never put `SUPABASE_SERVICE_ROLE_KEY` in browser code or expose it through a `NEXT_PUBLIC_` variable. The service key is optional for the current COD/bank-transfer foundation and should only be configured server-side when a verified gateway webhook adapter is implemented.
 

@@ -144,6 +144,22 @@ function getInventory(variant: ProductVariant) {
   return Array.isArray(variant.inventory) ? variant.inventory[0] ?? null : variant.inventory;
 }
 
+function getProductReadiness(product: AdminProduct, categories: Category[]) {
+  const missing: string[] = [];
+  if (!product.category_id || !categories.some((category) => category.id === product.category_id)) {
+    missing.push("choose an active category");
+  }
+  if (product.product_images.length === 0) missing.push("upload a product image");
+  const hasAvailableStock = product.product_variants.some((variant) => {
+    const inventory = getInventory(variant);
+    return variant.is_active && Boolean(
+      inventory && inventory.quantity_on_hand > inventory.reserved_quantity,
+    );
+  });
+  if (!hasAvailableStock) missing.push("add an active size/colour variant and positive stock");
+  return { canPublish: missing.length === 0, missing };
+}
+
 function titleCase(value: string) {
   return value.replaceAll("_", " ");
 }
@@ -292,8 +308,8 @@ export function AdminDashboard({ email }: { email: string }) {
   };
 
   const changeProductStatus = (product: AdminProduct, status: AdminProduct["status"]) => {
-    if (status === "active" && product.product_variants.length === 0) {
-      setErrorMessage("Add at least one size/colour variant before activating this product.");
+    if (status === "active" && !getProductReadiness(product, categories).canPublish) {
+      setErrorMessage("This product needs an active category, an image, and positive stock on an active variant before it can be published.");
       return;
     }
     void withAction(product.id, async () => {
@@ -608,8 +624,8 @@ export function AdminDashboard({ email }: { email: string }) {
                   </label>
                   <label>
                     Category
-                    <select onChange={(event) => updateProductDraft("categoryId", event.target.value)} value={productDraft.categoryId}>
-                      <option value="">Choose later</option>
+                    <select onChange={(event) => updateProductDraft("categoryId", event.target.value)} required value={productDraft.categoryId}>
+                      <option value="">Choose a category</option>
                       {categories.map((category) => <option key={category.id} value={category.id}>{category.name} · {category.audience}</option>)}
                     </select>
                   </label>
@@ -618,15 +634,23 @@ export function AdminDashboard({ email }: { email: string }) {
                     <textarea maxLength={10000} onChange={(event) => updateProductDraft("description", event.target.value)} rows={3} value={productDraft.description} />
                   </label>
                   <div className="admin-form-grid__wide">
-                    <button className="admin-primary-button" disabled={busyAction === "create-product"} type="submit">
-                      {busyAction === "create-product" ? "Saving…" : "Save as draft"}
+                    {!categories.length && (
+                      <p className="admin-product-readiness">
+                        Create an active category before adding a product.{" "}
+                        <button className="text-button" onClick={() => setSection("categories")} type="button">Open categories</button>
+                      </p>
+                    )}
+                    <button className="admin-primary-button" disabled={busyAction === "create-product" || !categories.length} type="submit">
+                      {busyAction === "create-product" ? "Saving…" : categories.length ? "Save as draft" : "Create a category first"}
                     </button>
                   </div>
                 </form>
               </div>
 
               <div className="admin-product-list">
-                {products.map((product) => (
+                {products.map((product) => {
+                  const readiness = getProductReadiness(product, categories);
+                  return (
                   <article className="admin-panel admin-product-card" key={product.id}>
                     <div className="admin-panel__heading">
                       <div>
@@ -642,10 +666,25 @@ export function AdminDashboard({ email }: { email: string }) {
                           value={product.status}
                         >
                           <option value="draft">Draft</option>
-                          <option disabled={product.product_variants.length === 0} value="active">Active</option>
+                          <option disabled={!readiness.canPublish} value="active">Active</option>
                           <option value="archived">Archived</option>
                         </select>
                       </label>
+                    </div>
+                    <div className={`admin-product-readiness${product.status === "active" ? " is-live" : ""}`}>
+                      {product.status === "active"
+                        ? "Published: customers can see this product in the storefront."
+                        : `Draft: customers cannot see this product yet. ${readiness.canPublish ? "It is ready to publish." : `Next, ${readiness.missing.join("; ")}.`}`}
+                      {product.status !== "active" && (
+                        <button
+                          className="admin-small-button"
+                          disabled={!readiness.canPublish || busyAction === product.id}
+                          onClick={() => changeProductStatus(product, "active")}
+                          type="button"
+                        >
+                          {busyAction === product.id ? "Publishing…" : "Publish to customers"}
+                        </button>
+                      )}
                     </div>
                     <div className="admin-product-images">
                       <div className="admin-product-images__gallery">
@@ -726,7 +765,8 @@ export function AdminDashboard({ email }: { email: string }) {
                       </form>
                     </details>
                   </article>
-                ))}
+                  );
+                })}
                 {!products.length && (
                   <p className="admin-empty admin-panel">
                     {errorMessage.includes("Products:")

@@ -3730,6 +3730,30 @@ img {
   align-items: flex-start;
 }
 
+.admin-product-readiness {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid #e4d8c6;
+  margin: 0 0 16px;
+  background: #f7f2e9;
+  color: #66583f;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.admin-product-readiness.is-live {
+  border-color: #cbd9c9;
+  background: #f2f7f0;
+  color: #49624b;
+}
+
+.admin-form-grid__wide > .admin-product-readiness {
+  margin-top: 0;
+}
+
 .admin-product-images {
   display: flex;
   align-items: center;

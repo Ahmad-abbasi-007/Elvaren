@@ -21,7 +21,7 @@ export function AdminAccessGate({ email }: AdminAccessGateProps) {
         <h1>{email ? "Admin access not enabled" : "Sign in to continue"}</h1>
         <p>
           {email
-            ? `You are signed in as ${email}, but this account does not have the administrator role. Admin permissions are granted securely by the store owner.`
+            ? `You are signed in as ${email}, but this account does not have the administrator role. For the configured admin email, verify the account and apply supabase/migrations/20261205100000_admin_bootstrap.sql in the Supabase SQL Editor, then sign out and back in.`
             : "Sign in with the store administrator account to manage products, orders, stock and store settings."}
         </p>
         <div className="admin-gate__actions">
