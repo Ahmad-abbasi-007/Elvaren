@@ -6,7 +6,7 @@ export function Hero() {
     <section aria-label="ELVAREN family collection campaign" className="hero" id="home">
       <CollectionLink className="hero__poster-link" href="/shop">
         <Image
-          alt="ELVAREN family campaign: a father, mother and two children dressed in black and gold occasionwear, with a Shop Now message."
+          alt="ELVAREN family collection campaign featuring men’s, women’s and children’s occasionwear."
           className="hero__poster"
           height={1024}
           priority
@@ -14,6 +14,7 @@ export function Hero() {
           src="/elvaren-family-poster.png"
           width={1536}
         />
+        <span aria-hidden="true" className="hero__poster-tagline">UNSTITCHED SUITS</span>
       </CollectionLink>
     </section>
   );

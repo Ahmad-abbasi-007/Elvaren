@@ -1,4 +1,4 @@
-import { apiErrorResponse, readJson, requireAdmin } from "@/lib/api";
+import { ApiError, apiErrorResponse, readJson, requireAdmin } from "@/lib/api";
 import { withPublicImageUrl } from "@/lib/product-media";
 import { productCreateSchema } from "@/lib/schemas";
 
@@ -30,6 +30,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const input = await readJson(request, productCreateSchema);
+    if (
+      input.compare_at_price_paisa !== undefined &&
+      input.compare_at_price_paisa !== null &&
+      input.compare_at_price_paisa < input.price_paisa
+    ) {
+      throw new ApiError("Original price must be equal to or higher than the selling price.", 400);
+    }
     const { supabase } = await requireAdmin();
     const { data, error } = await supabase.from("products").insert(input).select().single();
     if (error) throw error;

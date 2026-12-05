@@ -75,7 +75,7 @@ const mobileLinks: { label: string; href: string; filter?: AudienceFilter }[] = 
   { label: "Men", href: "/men", filter: "Men" },
   { label: "Women", href: "/women", filter: "Women" },
   { label: "Kids", href: "/kids", filter: "Kids" },
-  { label: "Our story", href: "/#about" },
+  { label: "About Us", href: "/about" },
   { label: "Contact", href: "/#footer" },
 ];
 
@@ -837,7 +837,7 @@ function StorePanel() {
               <input
                 autoFocus
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search suits, tailoring, occasion..."
+                placeholder="Search unstitched suits, occasionwear..."
                 value={query}
               />
             </label>

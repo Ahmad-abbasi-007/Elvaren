@@ -1,5 +1,6 @@
 import { ApiError, apiErrorResponse } from "@/lib/api";
 import { withPublicImageUrl } from "@/lib/product-media";
+import { applyPromotionToPrice, getActivePromotion } from "@/lib/promotions";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const audiences = new Set(["men", "women", "kids"]);
@@ -43,6 +44,7 @@ export async function GET(request: Request) {
     }
 
     const supabase = await createSupabaseServerClient();
+    const promotion = await getActivePromotion(supabase);
     let categoryIds: string[] | undefined;
     if (audience || categorySlug) {
       let categoriesQuery = supabase
@@ -93,16 +95,25 @@ export async function GET(request: Request) {
     );
 
     const products = (data ?? []).map((product) => ({
-        ...product,
-        product_variants: (product.product_variants ?? []).map((variant) => ({
-          ...variant,
-          in_stock: inStock.has(variant.id),
-          available_quantity: availableQuantityById.get(variant.id) ?? null,
-        })),
-        product_images: [...(product.product_images ?? [])].sort(
-          (left, right) => Number(right.is_primary) - Number(left.is_primary) || left.sort_order - right.sort_order,
-        ).map((image) => withPublicImageUrl(supabase, image)),
-      }));
+      ...product,
+      price_paisa: promotion
+        ? applyPromotionToPrice(product.price_paisa, promotion.discount_percent)
+        : product.price_paisa,
+      compare_at_price_paisa: promotion
+        ? product.compare_at_price_paisa ?? product.price_paisa
+        : product.compare_at_price_paisa,
+      product_variants: (product.product_variants ?? []).map((variant) => ({
+        ...variant,
+        price_paisa: promotion && variant.price_paisa !== null
+          ? applyPromotionToPrice(variant.price_paisa, promotion.discount_percent)
+          : variant.price_paisa,
+        in_stock: inStock.has(variant.id),
+        available_quantity: availableQuantityById.get(variant.id) ?? null,
+      })),
+      product_images: [...(product.product_images ?? [])].sort(
+        (left, right) => Number(right.is_primary) - Number(left.is_primary) || left.sort_order - right.sort_order,
+      ).map((image) => withPublicImageUrl(supabase, image)),
+    }));
     return Response.json({
       products: stockFilter === "true"
         ? products.filter((product) => product.product_variants.some((variant) => variant.in_stock))

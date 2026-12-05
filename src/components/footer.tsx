@@ -17,7 +17,7 @@ const footerGroups = [
   {
     title: "The house",
     links: [
-      { label: "Our story", href: "/#about" },
+      { label: "About Us", href: "/about" },
       { label: "The collections", href: "/shop" },
       { label: "The ELVAREN standard", href: "/#craft" },
       { label: "Get in touch", href: `mailto:${contactEmail}` },
@@ -26,8 +26,8 @@ const footerGroups = [
   {
     title: "Here to help",
     links: [
-      { label: "Shipping & returns", href: "/#shipping" },
-      { label: "Care & fit", href: `mailto:${contactEmail}?subject=Care%20and%20fit` },
+      { label: "Shipping & returns", href: "/about#returns" },
+      { label: "Product care", href: `mailto:${contactEmail}?subject=Product%20care` },
       { label: "Frequently asked questions", href: `mailto:${contactEmail}?subject=Customer%20care` },
       { label: "Contact our concierge", href: `mailto:${contactEmail}` },
     ],
@@ -49,7 +49,7 @@ export function Footer() {
               width={1270}
             />
           </Link>
-          <p>TAILORED FOR EVERY OCCASION</p>
+          <p>UNSTITCHED SUITS FOR EVERY OCCASION</p>
           <span className="footer-brand__note">Made with intention. Worn with presence.</span>
         </div>
         {footerGroups.map((group) => (
@@ -105,7 +105,7 @@ export function Footer() {
         </div>
       </div>
       <div className="site-footer__shipping" id="shipping">
-        <span>Complimentary returns within 10 days</span>
+        <span>Returns accepted within 15 days with tags intact</span>
         <span>Thoughtful service, wherever you are</span>
       </div>
       <div className="site-footer__bottom">

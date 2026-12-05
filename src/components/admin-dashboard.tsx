@@ -75,9 +75,22 @@ type ShippingSettings = {
   shipping_fee_paisa: number;
   free_shipping_threshold_paisa: number | null;
 };
+type PromotionSettings = {
+  promotion_title: string | null;
+  promotion_discount_percent: number | null;
+  promotion_starts_at: string | null;
+  promotion_ends_at: string | null;
+};
 type ApiFailure = { error?: string };
-type ProductDraft = { name: string; slug: string; description: string; price: string; categoryId: string };
-type ProductEditDraft = ProductDraft & { compareAtPrice: string };
+type ProductDraft = {
+  name: string;
+  slug: string;
+  description: string;
+  price: string;
+  compareAtPrice: string;
+  categoryId: string;
+};
+type ProductEditDraft = ProductDraft;
 type VariantDraft = { sku: string; size: string; colour: string; price: string };
 type CategoryDraft = { name: string; slug: string; audience: "men" | "women" | "kids" };
 type CouponDraft = { code: string; discountType: "percentage" | "fixed"; value: string; minimum: string };
@@ -99,18 +112,18 @@ const sections: { id: AdminSection; label: string; icon: LucideIcon }[] = [
   { id: "categories", label: "Categories", icon: Boxes },
   { id: "coupons", label: "Coupons", icon: Settings2 },
   { id: "customers", label: "Customers", icon: Users },
-  { id: "settings", label: "Shipping settings", icon: Settings2 },
+  { id: "settings", label: "Store settings", icon: Settings2 },
 ];
 const emptyProductDraft: ProductDraft = {
   name: "",
   slug: "",
   description: "",
   price: "",
+  compareAtPrice: "",
   categoryId: "",
 };
 const emptyProductEditDraft: ProductEditDraft = {
   ...emptyProductDraft,
-  compareAtPrice: "",
 };
 const emptyCategoryDraft: CategoryDraft = { name: "", slug: "", audience: "women" };
 const emptyCouponDraft: CouponDraft = { code: "", discountType: "percentage", value: "", minimum: "" };
@@ -185,6 +198,11 @@ export function AdminDashboard({ email }: { email: string }) {
   const [shipping, setShipping] = useState<ShippingSettings | null>(null);
   const [shippingFee, setShippingFee] = useState("");
   const [freeShippingThreshold, setFreeShippingThreshold] = useState("");
+  const [promotionSettings, setPromotionSettings] = useState<PromotionSettings | null>(null);
+  const [promotionActive, setPromotionActive] = useState(false);
+  const [promotionTitle, setPromotionTitle] = useState("");
+  const [promotionPercent, setPromotionPercent] = useState("10");
+  const [promotionDurationDays, setPromotionDurationDays] = useState("7");
   const [productDraft, setProductDraft] = useState<ProductDraft>(emptyProductDraft);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productEditDraft, setProductEditDraft] = useState<ProductEditDraft>(emptyProductEditDraft);
@@ -205,10 +223,11 @@ export function AdminDashboard({ email }: { email: string }) {
         requestJson<{ customers: AdminCustomer[] }>("/api/admin/customers?limit=50"),
         requestJson<{ categories: Category[] }>("/api/categories"),
         requestJson<{ shipping: ShippingSettings }>("/api/admin/settings/shipping"),
+        requestJson<{ promotion: PromotionSettings }>("/api/admin/settings/promotion"),
         requestJson<{ coupons: Coupon[] }>("/api/admin/coupons"),
       ]);
       const errors: string[] = [];
-      const [reportResult, productResult, orderResult, customerResult, categoryResult, shippingResult, couponResult] = results;
+      const [reportResult, productResult, orderResult, customerResult, categoryResult, shippingResult, promotionResult, couponResult] = results;
       if (reportResult.status === "fulfilled") setReport(reportResult.value.report);
       else errors.push(`Overview: ${reportResult.reason instanceof Error ? reportResult.reason.message : "unavailable"}`);
       if (productResult.status === "fulfilled") {
@@ -248,6 +267,25 @@ export function AdminDashboard({ email }: { email: string }) {
         );
       } else {
         errors.push(`Shipping settings: ${shippingResult.reason instanceof Error ? shippingResult.reason.message : "unavailable"}`);
+      }
+      if (promotionResult.status === "fulfilled") {
+        const promotion = promotionResult.value.promotion;
+        setPromotionSettings(promotion);
+        const now = Date.now();
+        setPromotionActive(Boolean(
+          promotion.promotion_starts_at &&
+          promotion.promotion_ends_at &&
+          new Date(promotion.promotion_starts_at).getTime() <= now &&
+          new Date(promotion.promotion_ends_at).getTime() > now,
+        ));
+        setPromotionTitle(promotion.promotion_title ?? "");
+        setPromotionPercent(String(promotion.promotion_discount_percent ?? 10));
+        const remainingDays = promotion.promotion_ends_at
+          ? Math.ceil((new Date(promotion.promotion_ends_at).getTime() - Date.now()) / 86_400_000)
+          : 0;
+        setPromotionDurationDays(String(remainingDays > 0 ? remainingDays : 7));
+      } else {
+        errors.push(`Promotion settings: ${promotionResult.reason instanceof Error ? promotionResult.reason.message : "unavailable"}`);
       }
       if (couponResult.status === "fulfilled") setCoupons(couponResult.value.coupons);
       else errors.push(`Coupons: ${couponResult.reason instanceof Error ? couponResult.reason.message : "unavailable"}`);
@@ -371,6 +409,9 @@ export function AdminDashboard({ email }: { email: string }) {
           category_id: productDraft.categoryId || null,
           status: "draft",
           price_paisa: toPaisa(productDraft.price),
+          compare_at_price_paisa: productDraft.compareAtPrice.trim()
+            ? toPaisa(productDraft.compareAtPrice)
+            : null,
         }),
       });
       setProductDraft(emptyProductDraft);
@@ -492,6 +533,34 @@ export function AdminDashboard({ email }: { email: string }) {
       });
       setShipping(updated.shipping);
       setNotice("Backend shipping settings saved.");
+      await loadDashboard();
+    });
+  };
+
+  const savePromotion = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void withAction("promotion", async () => {
+      const updated = await requestJson<{ promotion: PromotionSettings }>("/api/admin/settings/promotion", {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: promotionTitle.trim(),
+          discount_percent: Number(promotionPercent),
+          duration_days: Number(promotionDurationDays),
+        }),
+      });
+      setPromotionSettings(updated.promotion);
+      setNotice("Seasonal promotion saved. Its discount is applied in the catalog, cart and checkout.");
+      await loadDashboard();
+    });
+  };
+
+  const endPromotion = () => {
+    void withAction("promotion", async () => {
+      const updated = await requestJson<{ promotion: PromotionSettings }>("/api/admin/settings/promotion", {
+        method: "DELETE",
+      });
+      setPromotionSettings(updated.promotion);
+      setNotice("Seasonal promotion ended.");
       await loadDashboard();
     });
   };
@@ -716,8 +785,12 @@ export function AdminDashboard({ email }: { email: string }) {
                     <input maxLength={180} onChange={(event) => updateProductDraft("slug", event.target.value)} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="e.g. ivory-formal-suit" required value={productDraft.slug} />
                   </label>
                   <label>
-                    Price (Rs.)
+                    Selling price (Rs.)
                     <input min="0" onChange={(event) => updateProductDraft("price", event.target.value)} required step="0.01" type="number" value={productDraft.price} />
+                  </label>
+                  <label>
+                    Original price (Rs.; optional)
+                    <input min={productDraft.price || "0"} onChange={(event) => updateProductDraft("compareAtPrice", event.target.value)} step="0.01" type="number" value={productDraft.compareAtPrice} />
                   </label>
                   <label>
                     Category
@@ -814,11 +887,11 @@ export function AdminDashboard({ email }: { email: string }) {
                           <input maxLength={180} onChange={(event) => setProductEditDraft((current) => ({ ...current, slug: event.target.value }))} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required value={productEditDraft.slug} />
                         </label>
                         <label>
-                          Price (Rs.)
+                          Selling price (Rs.)
                           <input min="0" onChange={(event) => setProductEditDraft((current) => ({ ...current, price: event.target.value }))} required step="0.01" type="number" value={productEditDraft.price} />
                         </label>
                         <label>
-                          Compare-at price (Rs.)
+                          Original price (Rs.; optional)
                           <input min={productEditDraft.price || "0"} onChange={(event) => setProductEditDraft((current) => ({ ...current, compareAtPrice: event.target.value }))} step="0.01" type="number" value={productEditDraft.compareAtPrice} />
                         </label>
                         <label>
@@ -1021,9 +1094,9 @@ export function AdminDashboard({ email }: { email: string }) {
           )}
 
           {section === "settings" && (
-            <section aria-label="Shipping settings" className="admin-content admin-panel">
+            <section aria-label="Store settings" className="admin-content admin-panel">
               <div className="admin-panel__heading">
-                <div><span className="eyebrow">DELIVERY</span><h2>Shipping settings</h2></div>
+                <div><span className="eyebrow">STORE</span><h2>Store settings</h2></div>
               </div>
               <p className="admin-muted">
                 These settings are saved for the Supabase order system. Leave the free-shipping threshold blank to disable that offer in backend orders.
@@ -1041,6 +1114,43 @@ export function AdminDashboard({ email }: { email: string }) {
                   {busyAction === "shipping" ? "Saving…" : "Save shipping settings"}
                 </button>
               </form>
+              <div className="admin-promotion-settings">
+                <div className="admin-panel__heading">
+                  <div><span className="eyebrow">SEASONAL OFFER</span><h3>Promotion banner and discount</h3></div>
+                </div>
+                <p className="admin-muted">
+                  The percentage is automatically applied to published product prices, the shopping bag and checkout for the selected number of days.
+                </p>
+                {promotionSettings?.promotion_ends_at && (
+                  <p className="admin-muted" role="status">
+                    {promotionActive
+                      ? `Current offer ends ${new Intl.DateTimeFormat("en-PK", { dateStyle: "medium", timeStyle: "short" }).format(new Date(promotionSettings.promotion_ends_at))}.`
+                      : "The previous offer has expired."}
+                  </p>
+                )}
+                <form className="admin-settings-form" onSubmit={savePromotion}>
+                  <label>
+                    Campaign name
+                    <input maxLength={100} minLength={2} onChange={(event) => setPromotionTitle(event.target.value)} required value={promotionTitle} />
+                  </label>
+                  <label>
+                    Discount percentage
+                    <input max="100" min="1" onChange={(event) => setPromotionPercent(event.target.value)} required step="1" type="number" value={promotionPercent} />
+                  </label>
+                  <label>
+                    Duration (days from save)
+                    <input max="365" min="1" onChange={(event) => setPromotionDurationDays(event.target.value)} required step="1" type="number" value={promotionDurationDays} />
+                  </label>
+                  <div className="admin-promotion-settings__actions">
+                    <button className="admin-primary-button" disabled={busyAction === "promotion" || !promotionSettings} type="submit">
+                      {busyAction === "promotion" ? "Saving…" : "Save and start offer"}
+                    </button>
+                    <button className="admin-outline-button" disabled={busyAction === "promotion" || !promotionSettings?.promotion_title} onClick={endPromotion} type="button">
+                      End offer
+                    </button>
+                  </div>
+                </form>
+              </div>
               <p className="admin-muted admin-settings-note">
                 Payment methods available to customers: Cash on delivery, Meezan Bank transfer and JazzCash.
               </p>

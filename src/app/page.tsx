@@ -38,12 +38,12 @@ const promises = [
   {
     number: "I",
     title: "Premium quality",
-    detail: "Natural fibers and considered cloth, chosen for a beautiful, lasting feel.",
+    detail: "Quality fabrics and refined details, chosen for a comfortable, lasting feel.",
   },
   {
     number: "II",
-    title: "Modern tailoring",
-    detail: "Clean lines and considered proportions, made to move with the moment.",
+    title: "Unstitched collections",
+    detail: "Thoughtfully selected suits for men, women and children, ready for your preferred fit.",
   },
   {
     number: "III",
@@ -52,8 +52,8 @@ const promises = [
   },
   {
     number: "IV",
-    title: "Customer satisfaction",
-    detail: "Thoughtful customer care that stays with you from first fitting to aftercare.",
+    title: "Care at every step",
+    detail: "Helpful customer care from choosing a suit through delivery and returns.",
   },
 ];
 
@@ -89,7 +89,7 @@ export default function Home() {
         <section aria-labelledby="story-title" className="story-section" id="about">
           <div className="story-section__visual">
             <Image
-              alt="A carefully tailored look, captured in warm evening light"
+              alt="An elegant occasionwear look, captured in warm evening light"
               className="story-section__image"
               fill
               sizes="(max-width: 800px) 100vw, 50vw"
@@ -102,8 +102,8 @@ export default function Home() {
             <h2 id="story-title">The finest details are the ones <em>you feel.</em></h2>
             <p>
               ELVAREN began with a simple belief: the clothes we choose can change the way a moment
-              feels. We bring a modern point of view to the enduring art of tailoring—balancing
-              beautiful materials, quiet detail and a fit that feels entirely your own.
+              feels. We bring together quality unstitched suits, beautiful materials and thoughtful
+              details, giving every customer the freedom to choose a fit that feels entirely their own.
             </p>
             <p>
               Designed for the days you remember, and the everyday made a little more meaningful.

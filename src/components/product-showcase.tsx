@@ -68,7 +68,7 @@ export function ProductShowcase() {
     >
       <div className="arrivals-heading">
         <SectionHeading
-          description="New expressions in considered tailoring. Discover the pieces we can’t wait to wear."
+          description="Fresh unstitched suits and occasionwear for every generation."
           eyebrow="JUST ARRIVED"
           titleId="arrivals-title"
           title="The latest, with intention."

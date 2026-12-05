@@ -82,8 +82,8 @@ export const products: Product[] = [
       "A breathable cotton set with a clean, considered silhouette. Finished with a classic band collar and understated detailing for effortless everyday wear.",
     images: [
       image("photo-1617137968427-85924c800a22", "Model wearing a refined dark menswear look"),
-      image("photo-1594938298603-c8148c4dae35", "Tailored menswear in a soft studio setting"),
-      image("photo-1598808503746-f34c53b9323e", "Close editorial view of a tailored outfit"),
+      image("photo-1594938298603-c8148c4dae35", "Classic menswear in a soft studio setting"),
+      image("photo-1598808503746-f34c53b9323e", "Close editorial view of an occasion outfit"),
     ],
     sizes: ["S", "M", "L", "XL", "XXL"],
     colours: ["Ivory", "Sand", "Midnight"],
@@ -137,7 +137,7 @@ export const products: Product[] = [
     images: [
       image("photo-1598808503746-f34c53b9323e", "Model wearing a dark formal outfit"),
       image("photo-1507679799987-c73779587ccf", "A classic menswear portrait"),
-      image("photo-1594938298603-c8148c4dae35", "A tailored formal look in a studio"),
+      image("photo-1594938298603-c8148c4dae35", "A formal menswear look in a studio"),
     ],
     sizes: ["S", "M", "L", "XL", "XXL"],
     colours: ["Black", "Ivory"],
@@ -189,7 +189,7 @@ export const products: Product[] = [
     description:
       "Washed linen brings an easy texture to this two-piece shalwar kameez. A relaxed fit and subtle detail make it a natural choice for warm days.",
     images: [
-      image("photo-1594938298603-c8148c4dae35", "A relaxed, tailored menswear look"),
+      image("photo-1594938298603-c8148c4dae35", "A relaxed menswear look"),
       image("photo-1617137968427-85924c800a22", "An understated menswear editorial"),
       image("photo-1507679799987-c73779587ccf", "A modern look in warm studio light"),
     ],
@@ -222,7 +222,7 @@ export const products: Product[] = [
     collection: "Eid Edit",
     price: 9900,
     description:
-      "A smart kurta and trouser set for little gentlemen, tailored for comfort with a neat finish that feels special without feeling fussy.",
+      "A smart kurta and trouser set for little gentlemen, designed for comfort with a neat finish that feels special without feeling fussy.",
     images: [
       image("photo-1519238263530-99bdd11df2ea", "Children dressed in polished occasionwear"),
       image("photo-1503919005314-30d93d07d823", "Children in a relaxed family portrait"),
@@ -256,10 +256,10 @@ export const products: Product[] = [
     collection: "Formal",
     price: 21900,
     description:
-      "A crisp two-piece set with a tailored shoulder, clean placket and refined button detail. An enduring formal option for dinners and gatherings.",
+      "A crisp two-piece set with a structured shoulder, clean placket and refined button detail. An enduring formal option for dinners and gatherings.",
     images: [
       image("photo-1507679799987-c73779587ccf", "Model in a refined formal menswear look"),
-      image("photo-1617137968427-85924c800a22", "A classic tailored menswear editorial"),
+      image("photo-1617137968427-85924c800a22", "A classic menswear editorial"),
       image("photo-1598808503746-f34c53b9323e", "A formal silhouette in a studio setting"),
     ],
     sizes: ["S", "M", "L", "XL", "XXL"],
@@ -293,7 +293,7 @@ export const products: Product[] = [
       "Soft cotton and subtle tonal accents give this traditional set a fresh, polished finish. Designed to move comfortably from prayer to family visits.",
     images: [
       image("photo-1598808503746-f34c53b9323e", "An elegant menswear look in a studio"),
-      image("photo-1594938298603-c8148c4dae35", "A close view of contemporary tailoring"),
+      image("photo-1594938298603-c8148c4dae35", "A close view of contemporary menswear"),
       image("photo-1507679799987-c73779587ccf", "A timeless formal menswear portrait"),
     ],
     sizes: ["S", "M", "L", "XL", "XXL"],

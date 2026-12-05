@@ -1,4 +1,5 @@
 import { ApiError, apiErrorResponse, readJson, requireUser } from "@/lib/api";
+import { applyPromotionToPrice, getActivePromotion } from "@/lib/promotions";
 import { z } from "zod";
 
 const wishlistItemSchema = z.object({ productId: z.string().uuid() });
@@ -15,11 +16,22 @@ export async function GET() {
 
     const { data, error } = await supabase
       .from("wishlist_items")
-      .select("product_id, created_at, products(id, name, slug, price_paisa, product_images(storage_path, alt_text))")
+      .select("product_id, created_at, products(id, name, slug, price_paisa, compare_at_price_paisa, product_images(storage_path, alt_text))")
       .eq("wishlist_id", wishlist.id)
       .order("created_at", { ascending: false });
     if (error) throw error;
-    return Response.json({ items: data });
+    const promotion = await getActivePromotion(supabase);
+    const items = (data ?? []).map((item) => ({
+      ...item,
+      products: item.products.map((product) => promotion
+        ? {
+            ...product,
+            price_paisa: applyPromotionToPrice(product.price_paisa, promotion.discount_percent),
+            compare_at_price_paisa: product.compare_at_price_paisa ?? product.price_paisa,
+          }
+        : product),
+    }));
+    return Response.json({ items });
   } catch (error) {
     return apiErrorResponse(error);
   }

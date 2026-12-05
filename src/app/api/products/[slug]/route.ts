@@ -1,5 +1,6 @@
 import { ApiError, apiErrorResponse } from "@/lib/api";
 import { withPublicImageUrl } from "@/lib/product-media";
+import { applyPromotionToPrice, getActivePromotion } from "@/lib/promotions";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 type RouteParams = { params: Promise<{ slug: string }> };
@@ -17,6 +18,7 @@ export async function GET(_request: Request, { params }: RouteParams) {
 
     if (error) throw error;
     if (!data) throw new ApiError("Product not found.", 404);
+    const promotion = await getActivePromotion(supabase);
     const variantIds = (data.product_variants ?? []).map((variant) => variant.id);
     const availability = variantIds.length
       ? await supabase.rpc("get_variant_availability", { p_variant_ids: variantIds })
@@ -37,8 +39,17 @@ export async function GET(_request: Request, { params }: RouteParams) {
     return Response.json({
       product: {
         ...data,
+        price_paisa: promotion
+          ? applyPromotionToPrice(data.price_paisa, promotion.discount_percent)
+          : data.price_paisa,
+        compare_at_price_paisa: promotion
+          ? data.compare_at_price_paisa ?? data.price_paisa
+          : data.compare_at_price_paisa,
         product_variants: (data.product_variants ?? []).map((variant) => ({
           ...variant,
+          price_paisa: promotion && variant.price_paisa !== null
+            ? applyPromotionToPrice(variant.price_paisa, promotion.discount_percent)
+            : variant.price_paisa,
           in_stock: inStock.has(variant.id),
           available_quantity: availableQuantityById.get(variant.id) ?? null,
         })),
