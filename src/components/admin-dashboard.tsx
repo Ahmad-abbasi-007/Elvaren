@@ -188,6 +188,7 @@ export function AdminDashboard({ email }: { email: string }) {
   const [productDraft, setProductDraft] = useState<ProductDraft>(emptyProductDraft);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productEditDraft, setProductEditDraft] = useState<ProductEditDraft>(emptyProductEditDraft);
+  const [confirmingProductDeleteId, setConfirmingProductDeleteId] = useState<string | null>(null);
   const [variantDrafts, setVariantDrafts] = useState<Record<string, VariantDraft>>({});
   const [stockInputs, setStockInputs] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -416,9 +417,11 @@ export function AdminDashboard({ email }: { email: string }) {
   };
 
   const deleteProduct = (product: AdminProduct) => {
-    if (!window.confirm(
-      `Permanently delete "${product.name}" and its images? Products with order history cannot be deleted. This cannot be undone.`,
-    )) return;
+    if (confirmingProductDeleteId !== product.id) {
+      setConfirmingProductDeleteId(product.id);
+      return;
+    }
+    setConfirmingProductDeleteId(null);
     void withAction(`delete-product-${product.id}`, async () => {
       const result = await requestJson<{ message: string; cleanupWarning?: boolean }>(
         `/api/admin/products/${product.id}`,
@@ -775,8 +778,17 @@ export function AdminDashboard({ email }: { email: string }) {
                           onClick={() => deleteProduct(product)}
                           type="button"
                         >
-                          Delete product
+                          {confirmingProductDeleteId === product.id ? "Confirm delete" : "Delete product"}
                         </button>
+                        {confirmingProductDeleteId === product.id && (
+                          <button
+                            className="admin-small-button"
+                            onClick={() => setConfirmingProductDeleteId(null)}
+                            type="button"
+                          >
+                            Cancel
+                          </button>
+                        )}
                         <label className="admin-status-control">
                           <span>Status</span>
                           <select
