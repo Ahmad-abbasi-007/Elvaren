@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Heart, Minus, Plus, Search, ShoppingBag, X } from "lucide-react";
 import {
   getAvailableVariants,
@@ -396,6 +397,7 @@ export function StorefrontProvider({ children }: { children: ReactNode }) {
 }
 
 function StorePanel() {
+  const router = useRouter();
   const {
     bag,
     wishlist,
@@ -603,6 +605,7 @@ function StorePanel() {
   };
 
   const logoutFromAccount = async () => {
+    setAccountSubmitting(true);
     try {
       const response = await fetch("/api/auth/logout", { method: "POST" });
       if (!response.ok) {
@@ -611,11 +614,14 @@ function StorePanel() {
         return;
       }
       setAccountUser(null);
-      setMessageType("success");
-      setMessage("You have been signed out.");
+      setPanel(null);
+      router.replace("/");
+      router.refresh();
     } catch {
       setMessageType("error");
       setMessage("Unable to reach account services. Please try again.");
+    } finally {
+      setAccountSubmitting(false);
     }
   };
 
@@ -958,10 +964,11 @@ function StorePanel() {
                 </div>
                 <button
                   className="button button--dark button--full"
+                  disabled={accountSubmitting}
                   onClick={logoutFromAccount}
                   type="button"
                 >
-                  Sign out
+                  {accountSubmitting ? "Signing out…" : "Sign out"}
                 </button>
               </>
             ) : (
